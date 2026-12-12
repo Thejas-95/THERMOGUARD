@@ -7,3 +7,6 @@ venv/
 *.db
 *.db-journal
 incoming/
+
+# Reference site source (local only; contains simulated telemetry)
+sample1-main/
