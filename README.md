@@ -1,0 +1,188 @@
+# THERMOGUARD backend
+
+FastAPI backend for the THERMOGUARD dashboard. It serves **only** real telemetry from
+`ecodc_sample_server_data.csv` (plus any real readings you ingest later). There is no mock,
+random, simulated or back-filled data anywhere in the code, and a test fails the build if
+`random`, `numpy.random` or `faker` is ever imported.
+
+> Recommendation-only. This system does not connect to or control any cooling hardware.
+
+- "Now" is the **latest timestamp in the data** (`as_of`), never the server clock.
+- Every response includes `as_of` and `data_source`.
+- A value that can't be computed from the data is returned as `null` with a `reason`
+  (for example `"insufficient_data: 3 point(s), minimum is 4"`).
+
+---
+
+## 1. Run it
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+uvicorn app.main:app --reload --port 8000
+```
+
+- API: `http://localhost:8000/api/v1/...`
+- OpenAPI docs: `http://localhost:8000/docs`
+- Tests: `python -m pytest -q`
+
+Docker:
+
+```powershell
+docker build -t thermoguard .
+docker run -p 8000:8000 -e CORS_ORIGINS=http://localhost:5173 -v thermoguard-data:/data thermoguard
+```
+
+### Configuration
+
+| File | Purpose |
+|---|---|
+| `.env` | Paths, `CORS_ORIGINS`, optional `WATCH_DIR`, `DB_PATH`, `LOG_LEVEL` |
+| `config.yaml` | All thresholds and model settings: temperature bands (20 / 27 / 32 °C), active-rack power (500 W), plausibility ranges, forecast horizons and min points, anomaly multiplier, guardrail headroom (3 °C), rebalance utilization limits, energy integration method |
+| `config/topology.json` | **Optional.** `{"RACK-01": {"row": "A", "zone": "Z1"}, ...}`. Without it the heatmap is a plain grid, `row`/`zone` are `null`, and rebalancing searches the whole fleet. Nothing about rows, aisles or CRAH zones is invented. |
+
+SQLite (`DB_PATH`) stores ingested readings (so they survive restarts), recommendation
+acknowledge/dismiss status, alert read state, and the folder watcher's list of processed files.
+
+## 2. Ingest more data
+
+All dashboard endpoints reflect ingested data immediately, without a restart. Each successful
+ingest increments `data_version` and sends one SSE event on `/api/v1/stream`.
+
+- **CSV upload:** `POST /api/v1/ingest/csv` (multipart, field `file`). It uses the same columns as the original file.
+- **JSON:** `POST /api/v1/ingest/readings` with an array of `{timestamp, rack_id, temperature_c, power_consumption_w, airflow_m_s, server_utilization_pct, cooling_power_w}`.
+- **Folder watcher:** set `WATCH_DIR=incoming` in `.env`. Every new `*.csv` there is ingested once and recorded by (name, size, mtime). Files are never moved or modified.
+
+Rules:
+- **Validation:** required columns, ISO-8601 timestamps, finite numbers, plausible ranges (`config.yaml`), and no duplicate (timestamp, rack_id) pairs within one input. Nothing is clipped, filled or imputed.
+- **All-or-nothing batches:** if any row is invalid, the request returns **422** with an error list (`row`, `column`, `value`, `message`) and nothing is stored.
+- **Duplicates:** a row whose (timestamp, rack_id) already exists with identical values is counted in `duplicates_skipped`. If the values differ, it is reported in `conflicts`. Existing data is never overwritten.
+- **Startup:** invalid rows in the startup CSV are excluded and listed in `GET /meta` → `load_errors`.
+
+## 3. Formulas
+
+| Quantity | Formula |
+|---|---|
+| Band / status | cool `< 20` → normal; normal `20 ≤ t < 27` → normal; elevated `27 ≤ t < 32` → **warning**; critical `t ≥ 32` → **critical** (configurable) |
+| Active rack | `power_consumption_w > active_power_w` (500 W) at the latest timestamp |
+| System status | critical if any rack is critical, else warning if any is warning, else normal |
+| **Partial PUE** (cooling overhead ratio) | `(Σ IT W + Σ cooling W) / Σ IT W`. This is **not** a full PUE: the data has no lighting, UPS or distribution losses. |
+| Cooling % of IT | `100 × Σ cooling W / Σ IT W` |
+| Sampling interval | median gap between consecutive distinct timestamps (1 h for this file) |
+| Time range | `latest − range ≤ timestamp ≤ latest` (start inclusive), using only timestamps that exist |
+| **Forecast** | Per rack, OLS `temperature = a + b·hours`, using the rack's last ≤ `max_points` readings. Horizons are `+1, +2, +3` sampling intervals. Prediction interval: `ŷ ± t(0.975, n−2) · s · √(1 + 1/n + (x0 − x̄)²/Sxx)`, where `s = √(SSE/(n−2))`. Needs `min_points` (4); otherwise `null` + `insufficient_data`. |
+| Risk level | `high` if any point forecast ≥ 32 °C, `elevated` if ≥ 27 °C, `watch` if slope > 0 or utilization > fleet average, else `low` |
+| **Anomaly model** | Pooled OLS across all racks and timestamps: `temperature_c ~ 1 + power_consumption_w + airflow_m_s + server_utilization_pct`. `residual = measured − expected`. A reading is flagged when `residual > 2 × residual_std`, with `residual_std = √(SSE/(n−4))`. Needs ≥ `min_samples` (20). On this file: n = 50, R² = 0.74, residual_std = 1.33 °C, threshold = 2.65 °C. |
+| **Energy** | Trapezoidal: `E = Σ_racks (P_i + P_{i+1})/2 × Δt_h`; rectangular (left Riemann): `E = Σ P_i × Δt_h`. Only racks present at both ends of an interval are integrated. Intervals longer than 1.5 × the sampling interval are reported as gaps, not integrated. |
+| Rack efficiency | `Σ cooling_power_w / Σ power_consumption_w` over the window, ranked ascending. `efficiency_gap_vs_best` is the difference from the best rack. This is an observation, not a saving. |
+| Rebalance amount | `shift_pct = (source_util − target_util)/2`; `shift_W = shift_pct × source_power / source_util` (the source rack's observed W per utilization point) |
+| `estimated_cooling_kw_delta` | `(target °C − current °C) / β_cooling / 1000`, where `β_cooling` comes from `temperature_c ~ 1 + cooling_power_w + power_consumption_w`. It is only used when `β_cooling < 0` and \|t\| ≥ 2. **In this file β = +0.065 °C/W (t = 6.3)**: cooling rises with temperature because both follow IT load. So the field is `null` with that reason. |
+
+### Recommendation rules and guardrails
+
+- **INSPECT**: the rack is anomalous at the latest timestamp. Ranked above every cooling change.
+- **INCREASE**: the rack is critical, or its max point forecast is ≥ the warning threshold. If the rack is also anomalous, the text says to inspect first.
+- **REBALANCE**: the rack is warning/critical with utilization ≥ 75 %, and there is a rack in the same row (or the whole fleet, without topology) at ≤ 60 % utilization and below 27 °C.
+- **REDUCE**: only if every guardrail passes (enforced in `app/optimizer.py::reduction_blockers`, unit-tested):
+  - **G1**: no reduction when the rack is at or above 27 °C.
+  - **G2**: every horizon's point forecast must be ≤ 27 − 3 = 24 °C. No forecast means no reduction.
+  - **G3**: no reduction when the rack is anomalous, or when the anomaly model is unavailable.
+  - **G4**: if any rack is critical, safety status is critical and only racks that individually pass G2 may reduce.
+  - **G5**: no CRAH fan speeds or setpoints are ever stated.
+
+Every recommendation carries an `evidence` object with the exact data values that triggered it.
+Acknowledge and dismiss only write a status row to SQLite.
+
+## 4. curl examples
+
+```bash
+B=http://localhost:8000/api/v1
+curl $B/health
+curl $B/meta
+curl "$B/overview?range=24h"
+curl "$B/racks?search=rack-0&status=warning&sort=temp&order=desc"
+curl "$B/racks/RACK-03?range=6h"
+curl "$B/heatmap"
+curl "$B/heatmap?timestamp=2026-12-11T11:00"
+curl $B/predictions
+curl $B/predictions/RACK-05
+curl "$B/recommendations?type=REDUCE"
+curl -X POST $B/recommendations/INCREASE-RACK-05-20261211T1300/acknowledge
+curl -X POST $B/recommendations/INCREASE-RACK-05-20261211T1300/dismiss
+curl $B/optimization/summary
+curl "$B/energy?range=all"
+curl "$B/alerts?limit=20&since=2026-12-11T12:00"
+curl $B/alerts/unread-count
+curl -X POST $B/alerts/read -H "Content-Type: application/json" -d '{"ids": ["RACK-02-WARNING-20261211T1300"]}'
+curl -X POST $B/alerts/read -H "Content-Type: application/json" -d '{}'          # mark all read
+curl -X POST $B/ingest/csv -F "file=@new_readings.csv"
+curl -X POST $B/ingest/readings -H "Content-Type: application/json" -d @new_readings.json
+curl -N $B/stream                                                                # SSE; waits for ingests
+```
+
+Recommendation and alert ids are deterministic: `TYPE-RACK-YYYYMMDDTHHMM` (REBALANCE adds
+`-TO-<target>`), and `RACK-TYPE-YYYYMMDDTHHMM` for alerts. List them first to get current ids.
+
+## 5. Dashboard page → endpoints
+
+| Page | Endpoints |
+|---|---|
+| Overview | `GET /overview?range=`, `GET /alerts/unread-count`, `GET /stream` |
+| Rack Intelligence | `GET /racks?search=&status=&sort=&order=`, `GET /racks/{rack_id}?range=` |
+| Thermal Heatmap | `GET /heatmap?timestamp=` (step through `available_timestamps`) |
+| AI Predictions | `GET /predictions`, `GET /predictions/{rack_id}` |
+| Cooling Optimization | `GET /recommendations`, `POST /recommendations/{id}/acknowledge`, `POST /recommendations/{id}/dismiss`, `GET /optimization/summary` |
+| Energy Analytics | `GET /energy?range=` |
+| Header / notifications | `GET /alerts?limit=&since=`, `GET /alerts/unread-count`, `POST /alerts/read`, `GET /meta`, `GET /health` |
+
+### Dashboard elements that must change
+
+The data can't support these as currently designed:
+
+1. **"PUE"** → relabel as **"Partial PUE (cooling overhead)"** and show the formula. It is not a full PUE.
+2. **Savings, "optimised vs baseline" cooling, kW/kWh/$ saved** → remove. There is no measured before/after data. Use `efficiency_benchmark` / `efficiency_gap_vs_best`, labelled as an observation.
+3. **Forecast horizons of 15 / 30 / 60 min** → **+1 h / +2 h / +3 h** (multiples of the inferred sampling interval).
+4. **"AI" / "neural" / "trained model" / "% confidence" labels** → "OLS linear trend", with `n_points`, `r_squared` and a 95 % prediction interval. Most racks have R² < 0.3 on 5 points, so mark forecasts as indicative.
+5. **Airflow in m³/s or CFM** → **m/s** (air velocity), exactly as in the data.
+6. **CRAH units, zones, aisles, row layout, fan speeds, setpoints** → hide unless `config/topology.json` exists. The heatmap is a plain grid of 10 racks. Recommendations talk about racks and cooling capacity, never fan speeds or setpoints.
+7. **Supply/return air temperature, ΔT, humidity, dew point** → not in the data; remove.
+8. **Facility-wide power (lighting, UPS losses), energy cost, carbon** → not in the data; remove.
+9. **Per-recommendation "estimated kW impact"** → show `null` with `estimated_cooling_kw_delta_reason`.
+10. **"Live demo" badges, ticking clocks, "2 min ago" against the browser clock** → relative times must be measured from `as_of`. The UI should update only on `/stream` `data_ingested` events.
+11. **Range picker 7d / 24h** → keep it, but the window only contains the 5 hourly readings that exist (09:00–13:00).
+12. **Model accuracy / training metrics** → replace with the real fit statistics (`r_squared`, `residual_std`, `n_samples`).
+
+## 6. Limitations of this dataset
+
+- **Only 10 racks and 5 hourly readings** (2026-12-11 09:00–13:00), 50 rows in total.
+  - Forecasts use 5 points with 3 degrees of freedom, so prediction intervals are wide (often ±10 °C).
+  - The anomaly model is fitted in-sample on 50 rows.
+  - Energy totals cover only 4 hours.
+- **No topology**: no rows, aisles or CRAH zones. Zone features are disabled unless you supply one.
+- **No supply/return temperature or setpoints**: cooling effectiveness can't be modelled.
+- **No causal cooling signal**: the observed cooling-vs-temperature relationship is positive (confounded by IT load), so the effect of changing cooling can't be estimated.
+- **No facility overhead** (lighting, UPS, distribution): only partial PUE is possible.
+- **Hourly sampling**: energy integration assumes linear (trapezoidal) change between samples; short spikes are invisible.
+- Anomaly flags and alerts are recomputed over all data whenever new data is ingested, so historic flags can change as the model gets more samples.
+
+## 7. Layout
+
+```
+app/
+  main.py          app factory, CORS, router mounting, folder watcher lifecycle
+  config.py        .env settings + config.yaml + optional topology
+  models.py        Pydantic v2 response/request schemas
+  data_store.py    in-memory DataFrame, SQLite persistence, SSE subscribers, cache
+  ingest.py        validation (no imputation) + folder watcher
+  analytics.py     banding, windows, snapshots, partial PUE, time series
+  forecast.py      per-rack OLS trend + prediction intervals + risk
+  anomaly.py       pooled OLS expectation, residuals, flags
+  optimizer.py     recommendations + guardrails + cooling-effect check
+  energy.py        energy integration, ratios, rack efficiency
+  alerts.py        threshold-crossing and anomaly alerts, de-duplicated
+  services.py      cached accessors combining the above
+  routers/         meta, overview, racks, heatmap, predictions, optimization, energy, alerts, ingest, stream
+tests/             pytest suite, run against the real CSV
+```

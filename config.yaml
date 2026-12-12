@@ -1,0 +1,68 @@
+# THERMOGUARD analytics configuration.
+# Every threshold used by the backend lives here. Nothing in this file is data:
+# these are policy values chosen by the operator. Change them and restart.
+
+thresholds:
+  # Temperature bands (°C, rack inlet temperature):
+  #   cool      : t <  cool_below
+  #   normal    : cool_below <= t < warning_c
+  #   elevated  : warning_c  <= t < critical_c
+  #   critical  : t >= critical_c
+  cool_below_c: 20.0
+  warning_c: 27.0
+  critical_c: 32.0
+  # A rack is "active" when its IT power at the latest timestamp is above this value (W).
+  active_power_w: 500.0
+
+validation:
+  # Physically plausible ranges. Rows outside them are rejected and reported, never clipped.
+  ranges:
+    temperature_c: [-10.0, 80.0]
+    power_consumption_w: [0.0, 100000.0]
+    airflow_m_s: [0.0, 50.0]
+    server_utilization_pct: [0.0, 100.0]
+    cooling_power_w: [0.0, 100000.0]
+
+forecast:
+  model: "ordinary least squares linear trend"
+  # Horizons expressed in multiples of the sampling interval inferred from the data.
+  horizons_intervals: [1, 2, 3]
+  # Minimum observed points per rack before a trend is fitted.
+  min_points: 4
+  # Use at most this many of the rack's most recent points (null = all points).
+  max_points: 24
+  # Two-sided prediction interval level.
+  confidence_level: 0.95
+
+anomaly:
+  # Pooled OLS: temperature_c ~ power_consumption_w + airflow_m_s + server_utilization_pct
+  min_samples: 20
+  # Flag when (measured - expected) > residual_std_multiplier * residual_std.
+  residual_std_multiplier: 2.0
+
+optimizer:
+  # REDUCE requires the forecast to stay at least this far below warning_c (°C).
+  reduce_headroom_c: 3.0
+  # REBALANCE: source rack utilization at or above this value (%)...
+  rebalance_high_utilization_pct: 75.0
+  # ...and a target rack at or below this value (%), with temperature below warning_c.
+  rebalance_low_utilization_pct: 60.0
+  # estimated_cooling_kw_delta is only produced when the observed coefficient of
+  # cooling_power_w in  temperature_c ~ cooling_power_w + power_consumption_w
+  # is negative and its |t-statistic| is at least this value.
+  cooling_effect_min_abs_t: 2.0
+  top_n_overview: 3
+
+energy:
+  # "trapezoidal" or "rectangular" (left Riemann sum).
+  integration_method: "trapezoidal"
+  # Intervals longer than this multiple of the sampling interval are not integrated (data gap).
+  max_gap_intervals: 1.5
+
+alerts:
+  recent_n_overview: 5
+
+stream:
+  # Seconds between SSE comment lines used only to keep proxies from closing the
+  # connection. 0 disables them. They are SSE comments, not events, and carry no data.
+  keepalive_seconds: 0
