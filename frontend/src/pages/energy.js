@@ -18,11 +18,11 @@ async function render(el, ctx) {
       ${kpiCard({ label: "Partial PUE (window)", iconName: "speed", value: num(t.partial_pue, 3), sub: `<span title="${esc(e.partial_pue_formula)}" class="tg-tooltip-anchor">cooling overhead only</span>` })}
       ${kpiCard({ label: "Best cooling W per IT W", iconName: "military_tech", iconCls: "text-tertiary", value: best.best_rack_id ? `${num(best.best_cooling_w_per_it_w, 3)}` : "—", sub: best.best_rack_id ? `${esc(best.best_rack_id)} · observation, not a saving` : "no data" })}
     </div>
-    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6" data-reveal>
       <div class="card card-pad"><h3 class="card-title">Power per reading (kW)</h3><p class="card-sub mb-2">Fleet sum at each timestamp in the data.</p><div class="chart-box h-64"><canvas id="e-power"></canvas></div></div>
       <div class="card card-pad"><h3 class="card-title">Partial PUE per reading</h3><p class="card-sub mb-2">${esc(e.partial_pue_formula)}</p><div class="chart-box h-64"><canvas id="e-pue"></canvas></div></div>
     </div>
-    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6" data-reveal>
       <div class="card card-pad xl:col-span-2">
         <h3 class="card-title">Rack cooling efficiency</h3>
         <p class="card-sub mb-2">Σ cooling W ÷ Σ IT W over the window, lower is better. The gap is measured against the best rack (${esc(best.best_rack_id ?? "—")}). ${esc(best.label)}</p>

@@ -111,8 +111,9 @@ export async function openRackDrawer(rackId, { onChange } = {}) {
   panel.setAttribute("aria-modal", "true");
   panel.setAttribute("aria-label", `${rackId} details`);
   panel.innerHTML = `<div class="p-6 text-on-surface-variant flex items-center gap-2">${icon("progress_activity", "animate-spin")} Loading ${esc(rackId)}…</div>`;
+  const state = { backdrop, panel, chart: null, previous: document.activeElement, overflow: document.body.style.overflow };
   document.body.append(backdrop, panel);
-  const state = { backdrop, panel, chart: null };
+  document.body.style.overflow = "hidden";
   openDrawer = state;
   const onKey = (e) => e.key === "Escape" && closeRackDrawer();
   state.onKey = onKey;
@@ -159,11 +160,11 @@ export function closeRackDrawer(immediate = false) {
   openDrawer = null;
   document.removeEventListener("keydown", s.onKey);
   s.chart?.destroy();
-  if (immediate) { s.backdrop.remove(); s.panel.remove(); return; }
-  s.panel.classList.add("closing");
-  s.backdrop.style.transition = "opacity 0.25s";
-  s.backdrop.style.opacity = "0";
-  setTimeout(() => { s.backdrop.remove(); s.panel.remove(); }, 250);
+  // Reference drawer unmounts at once (no exit animation), restores scrolling and focus.
+  s.backdrop.remove();
+  s.panel.remove();
+  document.body.style.overflow = s.overflow;
+  if (!immediate) s.previous?.focus?.();
 }
 
 export function bindRecActions(root, after) {

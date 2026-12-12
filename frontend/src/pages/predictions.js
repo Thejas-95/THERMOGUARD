@@ -66,7 +66,7 @@ async function render(el, ctx) {
       <div class="flex items-center justify-between flex-wrap gap-2 mb-2"><h3 class="card-title">Highest point forecast per rack</h3><span class="muted-note">Fleet avg utilization ${num(p.fleet_avg_utilization_pct, 1)}% · airflow ${num(p.fleet_avg_airflow_m_s, 2)} m/s</span></div>
       <div class="chart-box h-64"><canvas id="p-max" role="img" aria-label="Current and forecast temperature per rack"></canvas></div>
     </div>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6" data-reveal>
       <div class="card card-pad space-y-2">
         <h3 class="card-title">Anomaly detection</h3>
         <div class="font-mono text-label-md">${esc(m.formula)}</div>
@@ -84,7 +84,7 @@ async function render(el, ctx) {
         </ul>
       </div>
     </div>
-    <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">${racks.map((f) => rackCard(f, warning)).join("")}</div>`;
+    <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6" data-reveal>${racks.map((f) => rackCard(f, warning)).join("")}</div>`;
 
   lineChart(el.querySelector("#p-max"), {
     labels: avail.map((r) => r.rack_id),

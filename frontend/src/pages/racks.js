@@ -96,8 +96,8 @@ function drawDetail(root, d, warning) {
 
 function rackCard(r, th, i) {
   const s = STATUS[r.status];
-  return `<button type="button" data-card="${esc(r.rack_id)}" data-reveal style="animation-delay:${Math.min(i * 40, 500)}ms"
-      class="rack-card text-left card p-4 flex flex-col gap-3 ${r.status === "critical" ? "!border-crit/50 crit-pulse" : r.status === "warning" ? "!border-warn/30" : ""}">
+  return `<button type="button" data-card="${esc(r.rack_id)}"
+      class="rack-card text-left card p-4 flex flex-col gap-3 ${r.status === "critical" ? "!border-crit/50" : r.status === "warning" ? "!border-warn/30" : ""}">
     <div class="flex items-start justify-between gap-2 w-full">
       <div><div class="text-headline-md">${esc(r.rack_id)}</div>
         <div class="font-mono-tg text-[10px] tracking-[0.2em] uppercase text-on-surface-variant">${r.row ? `Row ${esc(r.row)} · ` : ""}${fmtShort(r.timestamp)}</div></div>

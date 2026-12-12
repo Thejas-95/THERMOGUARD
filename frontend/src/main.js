@@ -2,7 +2,7 @@ import "./style.css";
 import { api, subscribe, API_BASE } from "./api.js";
 import { destroyCharts } from "./charts.js";
 import { esc, icon, num, fmtTs, fmtShort, relToAsOf, statusChip, alertChip, errorPanel, loading, toast } from "./ui.js";
-import { revealPage, wordRise, countUp, routeProgress } from "./motion.js";
+import { revealPage, countUp, routeProgress } from "./motion.js";
 import { playIntro, shouldShowIntro } from "./intro.js";
 import { closeRackDrawer } from "./rackpanel.js";
 import overview from "./pages/overview.js";
@@ -54,12 +54,14 @@ function layout() {
       <div class="flex items-center gap-2.5">
         <button id="live-btn" class="flex items-center gap-2 px-2.5 py-1 rounded border border-paper/15 bg-ink font-mono text-[11px] font-semibold tracking-[0.18em] hover:border-electric/60"></button>
         <span class="hidden lg:inline-flex items-center px-2.5 py-1 rounded border border-paper/15 bg-ink font-mono text-[11px] tracking-[0.12em]" id="as-of" title="'Now' is the latest timestamp in the data, not your clock."></span>
+        <button id="replay-intro" class="p-1.5 rounded hover:bg-paper/5 text-steel hover:text-paper" title="Replay intro" aria-label="Replay intro">${icon("replay")}</button>
         <div class="relative">
           <button id="bell" class="p-1.5 rounded hover:bg-paper/5 relative text-steel hover:text-paper" aria-haspopup="true" aria-expanded="false" aria-label="Notifications">${icon("notifications")}<span id="bell-dot"></span></button>
           <div id="notif" class="hidden absolute right-0 mt-2 w-[380px] max-w-[90vw] bg-carbon border border-paper/15 rounded shadow-2xl z-50"></div>
         </div>
       </div>
     </header>
+    <div class="pointer-events-none sticky top-14 z-30 h-0.5" aria-hidden="true"><div id="route-bar"></div></div>
     <nav class="md:hidden flex overflow-x-auto gap-1 px-3 py-2 bg-ink border-b border-paper/10">${ROUTES.map((r) => `<a class="nav-link !py-1.5 whitespace-nowrap" href="#/${r.path}" data-route="${r.path}">${r.label}</a>`).join("")}</nav>
     <main class="px-6 lg:px-10 py-8 space-y-10 flex-1 w-full max-w-[1480px]" id="page"></main>
     <footer class="px-6 lg:px-10 py-4 border-t border-paper/10 font-mono text-[10px] tracking-[0.2em] uppercase text-steel flex flex-wrap justify-between gap-2" id="footer"></footer>
@@ -71,6 +73,7 @@ function layout() {
   });
   document.getElementById("live-btn").addEventListener("click", toggleLive);
   document.getElementById("bell").addEventListener("click", toggleNotifications);
+  document.getElementById("replay-intro").addEventListener("click", () => runIntro());
   document.addEventListener("click", (e) => {
     const box = document.getElementById("notif");
     if (!box.classList.contains("hidden") && !e.target.closest("#notif") && !e.target.closest("#bell")) closeNotifications();
@@ -159,7 +162,7 @@ async function toggleNotifications() {
         <button class="text-primary text-body-sm font-semibold" data-readall ${res.unread_count ? "" : "disabled"}>Mark all read</button>
       </div>
       <ul class="max-h-[420px] overflow-y-auto divide-y divide-surface-container-high">
-        ${res.alerts.map((a, i) => `<li class="reveal px-4 py-3 flex gap-3 ${a.read ? "" : "bg-sky-50/40"}" style="animation-delay:${i * 35}ms">
+        ${res.alerts.map((a, i) => `<li class="px-4 py-3 flex gap-3 transition-colors hover:bg-paper/5 ${a.read ? "" : "bg-sky-50/40"}">
           <div class="pt-0.5">${alertChip(a.type)}</div>
           <div class="min-w-0"><div class="text-body-md ${a.read ? "" : "font-semibold"}">${esc(a.message)}</div>
           <div class="muted-note">${fmtShort(a.timestamp)} · ${relToAsOf(a.timestamp, res.as_of)}</div></div></li>`).join("") || `<li class="px-4 py-6 muted-note">No alerts.</li>`}
@@ -201,7 +204,6 @@ async function route() {
     if (token !== renderToken) return;
     if (changedPage) {
       revealPage(el);
-      wordRise(el.querySelector("h2"));
       countUp(el);
       window.scrollTo({ top: 0 });
     }
@@ -213,21 +215,27 @@ async function route() {
   }
 }
 
+/** Play the intro over the dashboard, which is inert (not focusable or announced) until it closes. */
+async function runIntro() {
+  if (document.querySelector('[aria-label="THERMOGUARD introduction"]')) return;
+  const root = document.getElementById("root");
+  root.inert = true;
+  root.setAttribute("aria-hidden", "true");
+  closeNotifications();
+  await playIntro();
+  root.inert = false;
+  root.removeAttribute("aria-hidden");
+}
+
 async function start() {
   layout();
   renderShell();
   // The dashboard loads behind the intro, so dismissing it crossfades straight onto live content.
-  const intro = shouldShowIntro() ? playIntro() : null;
+  // As in the reference, the page animates in behind the overlay, so the exit lands on settled content.
+  if (shouldShowIntro()) runIntro();
   window.addEventListener("hashchange", route);
   refreshShell();
   route();
-  if (intro) {
-    await intro;
-    // Replay the page's entrance motion now that it is visible.
-    const el = document.getElementById("page");
-    revealPage(el);
-    el.querySelectorAll(".reveal").forEach((n) => { n.style.animation = "none"; void n.offsetWidth; n.style.animation = ""; });
-  }
   subscribe(
     (event) => {
       if (shell.paused) {

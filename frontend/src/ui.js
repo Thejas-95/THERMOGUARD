@@ -106,7 +106,7 @@ export function nullable(value, formatted, reason) {
 }
 
 export function kpiCard({ label, iconName, iconCls = "text-electric", value, valueCls = "", sub = "", title = "" }) {
-  return `<div class="card p-4 flex flex-col justify-between gap-3 transition-colors hover:border-paper/20" data-reveal ${title ? `title="${esc(title)}"` : ""}>
+  return `<div class="card p-4 flex flex-col justify-between gap-3 transition-colors hover:border-paper/20" ${title ? `title="${esc(title)}"` : ""}>
     <div class="flex items-center justify-between"><span class="kpi-label">${esc(label)}</span>${icon(iconName, `icon-sm ${iconCls}`)}</div>
     <div><div class="text-[30px] leading-tight font-bold tracking-tight ${valueCls}">${value}</div><div class="text-body-sm text-steel mt-1 flex items-center gap-1 flex-wrap">${sub}</div></div>
   </div>`;
@@ -114,7 +114,7 @@ export function kpiCard({ label, iconName, iconCls = "text-electric", value, val
 
 /** Oversized hero figure with hairline rule above (reference "hero stat"). */
 export function heroStat({ label, value, unit = "", sub = "", valueCls = "", title = "" }) {
-  return `<div class="border-t border-paper/15 pt-4" data-reveal ${title ? `title="${esc(title)}"` : ""}>
+  return `<div class="border-t border-paper/15 pt-4" ${title ? `title="${esc(title)}"` : ""}>
     <div class="kpi-label">${esc(label)}</div>
     <div class="mt-2 flex items-start gap-1.5"><span class="text-[clamp(3rem,6.2vw,5.6rem)] leading-[0.95] font-bold tracking-[-0.04em] ${valueCls}">${value}</span>${unit ? `<span class="text-[15px] text-steel mt-2">${unit}</span>` : ""}</div>
     <div class="text-body-md text-steel mt-2">${sub}</div>
@@ -124,7 +124,7 @@ export function heroStat({ label, value, unit = "", sub = "", valueCls = "", tit
 /** Compact divided strip of figures. items: [{label, value, unit?, cls?, title?}] */
 export function statStrip(items) {
   const cols = { 3: "lg:grid-cols-3", 4: "lg:grid-cols-4", 5: "lg:grid-cols-5", 6: "lg:grid-cols-6" }[items.length] || "lg:grid-cols-4";
-  return `<div class="grid grid-cols-2 sm:grid-cols-3 ${cols} border border-paper/10 rounded divide-x divide-y lg:divide-y-0 divide-paper/10 bg-graphite/40" data-reveal>
+  return `<div class="grid grid-cols-2 sm:grid-cols-3 ${cols} border border-paper/10 rounded divide-x divide-y lg:divide-y-0 divide-paper/10 bg-graphite/40">
     ${items.map((i) => `<div class="px-4 py-3" ${i.title ? `title="${esc(i.title)}"` : ""}><div class="kpi-label">${esc(i.label)}</div>
       <div class="mt-1 text-[22px] font-bold ${i.cls || ""}">${i.value}${i.unit ? `<span class="text-[11px] text-steel font-normal ml-1">${i.unit}</span>` : ""}</div></div>`).join("")}
   </div>`;

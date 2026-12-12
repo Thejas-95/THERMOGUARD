@@ -1,6 +1,6 @@
 import { api } from "../api.js";
 import { esc, icon, num, temp, watts, pct, ms, signed, fmtTs, fmtTime, fmtShort, pageHeader, statusChip, riskChip } from "../ui.js";
-import { sweep } from "../motion.js";
+import { floorSweep } from "../motion.js";
 import { gaugeRange, rackDetailBody, drawRackChart, bindRecActions } from "../rackpanel.js";
 
 const state = { timestamp: null, selected: null, playing: false };
@@ -54,12 +54,14 @@ function legend(th, cells) {
 function cell(c, th, selected, i) {
   const col = tempColor(c.temperature_c, th);
   const fg = textOn(col);
-  return `<button type="button" data-cell="${esc(c.rack_id)}" class="relative rounded-lg p-3 text-left min-h-[118px] flex flex-col justify-between transition-all duration-500 hover:-translate-y-0.5 hover:shadow-lg ${selected ? "ring-2 ring-offset-2 ring-paper ring-offset-ink" : ""} ${c.status === "critical" ? "crit-pulse" : ""}"
-      style="background:${rgb(col)};color:${fg};animation-delay:${i * 30}ms"
+  return `<button type="button" data-cell="${esc(c.rack_id)}" class="heat-tile group relative overflow-hidden rounded-lg p-3 text-left min-h-[118px] flex flex-col justify-between focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper ${selected ? "ring-2 ring-offset-2 ring-paper ring-offset-ink" : ""} ${c.status === "critical" && !selected ? "crit-pulse" : ""}"
+      ${c.status === "critical" ? 'data-critical="1"' : ""} data-glow="0 10px 32px -10px rgba(${col[0]},${col[1]},${col[2]},0.5)"
+      style="background:${rgb(col)};color:${fg};${selected ? "" : `box-shadow:0 10px 32px -10px rgba(${col[0]},${col[1]},${col[2]},0.5)`}"
       title="${esc(c.rack_id)}: ${temp(c.temperature_c)} · ${watts(c.power_consumption_w)} · ${ms(c.airflow_m_s)} · ${pct(c.server_utilization_pct)} · cooling ${watts(c.cooling_power_w)}">
     <div class="flex justify-between items-center font-mono-tg text-[11px] tracking-[0.15em]">${esc(c.rack_id)}${c.is_anomaly ? `<span title="Residual ${signed(c.residual_c, 2, " °C")} above model">${icon("troubleshoot", "icon-xs")}</span>` : c.status !== "normal" ? `<span class="w-1.5 h-1.5 rounded-full" style="background:${fg}"></span>` : ""}</div>
     <div class="text-[28px] leading-none font-semibold">${num(c.temperature_c, 1)}<span class="text-body-sm ml-0.5 opacity-80">°C</span></div>
     <div class="text-[11px] opacity-85">${num(c.power_consumption_w, 0)} W · ${num(c.airflow_m_s, 2)} m/s</div>
+    <span class="heat-shade" aria-hidden="true"></span>
   </button>`;
 }
 
@@ -80,7 +82,7 @@ async function renderPanel(el, ctx, th, rackId) {
       avgTemp: latest.reduce((s, r) => s + r.temperature_c, 0) / (latest.length || 1),
       avgAirflow: latest.reduce((s, r) => s + r.airflow_m_s, 0) / (latest.length || 1),
     };
-    box.innerHTML = `<div class="card card-pad space-y-5 reveal">
+    box.innerHTML = `<div class="card card-pad space-y-5 fade-in">
       <div class="flex items-start justify-between gap-3 flex-wrap">
         <div><div class="font-mono-tg text-[10px] tracking-[0.25em] uppercase text-on-surface-variant">Selected rack · latest reading ${fmtShort(d.latest.timestamp)}</div>
           <h3 class="text-headline-xl">${esc(d.rack_id)}</h3><div class="flex gap-2 mt-1">${statusChip(d.latest.status)}${riskChip(d.forecast.risk_level)}</div></div>
@@ -121,8 +123,10 @@ async function render(el, ctx) {
           ${stamps.map((s, i) => `<button class="flex-1 h-2 rounded-full transition-colors ${i === idx ? "bg-primary-container" : i < idx ? "bg-primary-container/40" : "bg-surface-container-high"} hover:bg-primary-container/70" data-jump="${i}" title="${fmtShort(s)}"></button>`).join("")}
         </div>
       </div>
-      <div id="floor" class="relative rounded-lg border border-outline-variant tech-grid p-4 overflow-hidden">
-        <div class="grid gap-3" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr))">${h.cells.map((c, i) => cell(c, th, c.rack_id === state.selected, i)).join("")}</div>
+      <div id="floor" class="relative rounded-lg border border-outline-variant bg-ink p-4 sm:p-6 overflow-hidden">
+        <div class="tech-grid pointer-events-none absolute inset-0 opacity-70" aria-hidden="true"></div>
+        ${floorSweep()}
+        <div class="relative grid gap-3" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr))">${h.cells.map((c, i) => cell(c, th, c.rack_id === state.selected, i)).join("")}</div>
       </div>
       ${legend(th, h.cells)}
     </div>
@@ -136,7 +140,6 @@ async function render(el, ctx) {
       <p class="muted-note">The expectation is fitted on all readings, so the same model applies at every timestamp you step through.</p>
     </div>`;
 
-  sweep(el.querySelector("#floor"));
   const go = (ts) => { state.timestamp = ts; return render(el, ctx); };
   el.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
     stopPlay();
@@ -158,7 +161,12 @@ async function render(el, ctx) {
   });
   el.querySelectorAll("[data-cell]").forEach((b) => b.addEventListener("click", () => {
     state.selected = b.dataset.cell;
-    el.querySelectorAll("[data-cell]").forEach((x) => ["ring-2", "ring-offset-2", "ring-paper", "ring-offset-ink"].forEach((k) => x.classList.toggle(k, x.dataset.cell === state.selected)));
+    el.querySelectorAll("[data-cell]").forEach((x) => {
+      const on = x.dataset.cell === state.selected;
+      ["ring-2", "ring-offset-2", "ring-paper", "ring-offset-ink"].forEach((k) => x.classList.toggle(k, on));
+      x.style.boxShadow = on ? "" : x.dataset.glow;
+      if (x.dataset.critical) x.classList.toggle("crit-pulse", !on);
+    });
     renderPanel(el, ctx, th, state.selected);
     el.querySelector("#rack-panel").scrollIntoView({ behavior: "smooth", block: "start" });
   }));

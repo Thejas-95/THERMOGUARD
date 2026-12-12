@@ -81,6 +81,38 @@ Chart.register(crosshair);
 
 const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+// Left-to-right draw-in for line/area series (the reference's Recharts Line/Area entrance, 700 ms).
+// Threshold lines (datasets with `tag`) and "_" helpers stay static, like Recharts ReferenceLines.
+const DRAW_MS = 700;
+const drawIn = {
+  id: "tgDrawIn",
+  beforeDatasetDraw(chart, args) {
+    const st = chart.$tgDrawIn;
+    if (!st || st.done) return;
+    const ds = chart.data.datasets[args.index];
+    if (ds.tag || ds.label?.startsWith("_")) return;
+    const p = Math.min(1, (performance.now() - st.start) / DRAW_MS);
+    const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; // Recharts' default "ease"-like curve
+    const { left, right } = chart.chartArea;
+    chart.ctx.save();
+    chart.ctx.beginPath();
+    chart.ctx.rect(0, 0, left + (right - left) * eased, chart.height);
+    chart.ctx.clip();
+    st.clipped = true;
+  },
+  afterDatasetDraw(chart) {
+    const st = chart.$tgDrawIn;
+    if (st?.clipped) { chart.ctx.restore(); st.clipped = false; }
+  },
+  afterDraw(chart) {
+    const st = chart.$tgDrawIn;
+    if (!st || st.done) return;
+    if (performance.now() - st.start >= DRAW_MS) { st.done = true; return; }
+    requestAnimationFrame(() => { if (chart.canvas) chart.draw(); });
+  },
+};
+Chart.register(drawIn);
+
 const live = new Set();
 export function destroyCharts() {
   for (const c of live) c.destroy();
@@ -161,7 +193,8 @@ export function lineChart(canvas, { labels, series, yTitle, yUnit, suggestedMin,
         order: s.order ?? 0,
       })),
     },
-    options: baseOptions({ yTitle, yUnit, legend: series.filter((s) => !s.label.startsWith("_")).length >= 2, suggestedMin, suggestedMax }),
+    options: { ...baseOptions({ yTitle, yUnit, legend: series.filter((s) => !s.label.startsWith("_")).length >= 2, suggestedMin, suggestedMax }), animation: false },
+    plugins: [{ id: "tgDrawInStart", beforeInit: (c) => { if (!reduced()) c.$tgDrawIn = { start: performance.now(), done: false }; } }],
   });
   live.add(chart);
   return chart;

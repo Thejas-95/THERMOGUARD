@@ -40,7 +40,7 @@ async function render(el, ctx) {
       <div class="card p-4"><div class="kpi-label mb-2">Eligible for reduction</div><div class="text-headline-lg">${sum.eligible_for_reduction.length}</div><div class="muted-note">${sum.eligible_for_reduction.map(esc).join(", ") || "none"}</div></div>
       <div class="card p-4"><div class="kpi-label mb-2">Recommendations</div><div class="text-body-md space-y-0.5 mt-1">${Object.entries(sum.recommendation_counts).map(([k, v]) => `<div class="flex justify-between"><span>${REC_TYPE[k].label}</span><b>${v}</b></div>`).join("")}</div></div>
     </div>
-    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6" data-reveal>
       <div class="xl:col-span-2 space-y-4">
         <div class="flex flex-wrap gap-2 items-center">
           <select class="input" id="f-type"><option value="">All types</option>${Object.entries(REC_TYPE).map(([k, v]) => `<option value="${k}" ${state.type === k ? "selected" : ""}>${v.label}</option>`).join("")}</select>

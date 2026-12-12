@@ -22,7 +22,7 @@ function rackHealth(cells) {
       </div>
       <div class="grid grid-cols-5 gap-1.5">
         ${cells.map((c) => {
-          const cls = c.status === "critical" ? "border-crit/60 bg-crit/15 text-crit crit-pulse" : c.status === "warning" ? "border-warn/50 bg-warn/10 text-warn" : "border-paper/10 bg-paper/[0.03]";
+          const cls = c.status === "critical" ? "border-crit/60 bg-crit/15 text-crit" : c.status === "warning" ? "border-warn/50 bg-warn/10 text-warn" : "border-paper/10 bg-paper/[0.03]";
           return `<button type="button" data-rack="${esc(c.rack_id)}" class="border rounded-sm px-1.5 py-1 text-left font-mono text-[10px] leading-tight hover:border-electric/70 transition-colors ${cls}" title="${esc(c.rack_id)} · ${temp(c.temperature_c)} · ${STATUS[c.status].label}">
             <div class="text-steel">${esc(c.rack_id.replace(/^RACK-/, ""))}</div><div class="font-semibold">${num(c.temperature_c, 0)}°</div></button>`;
         }).join("")}
@@ -94,17 +94,17 @@ async function render(el, ctx) {
     </div>
   </section>
 
-  <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <div class="card" data-reveal>${panelHead("IT power consumption · kW")}<div class="p-4"><div class="chart-box h-56"><canvas id="c-it" role="img" aria-label="IT power over time"></canvas></div></div></div>
-    <div class="card" data-reveal>${panelHead("Cooling power · kW")}<div class="p-4"><div class="chart-box h-56"><canvas id="c-cool" role="img" aria-label="Cooling power over time"></canvas></div></div></div>
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-6" data-reveal>
+    <div class="card">${panelHead("IT power consumption · kW")}<div class="p-4"><div class="chart-box h-56"><canvas id="c-it" role="img" aria-label="IT power over time"></canvas></div></div></div>
+    <div class="card">${panelHead("Cooling power · kW")}<div class="p-4"><div class="chart-box h-56"><canvas id="c-cool" role="img" aria-label="Cooling power over time"></canvas></div></div></div>
   </section>
 
-  <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <div class="card" data-reveal>${panelHead("Rack health", `<a href="#/racks" class="text-electric text-[13px] font-semibold">All racks ↗</a>`)}${rackHealth(cells)}</div>
-    <div class="card" data-reveal>${panelHead("Recent alerts", `<span class="font-mono text-[11px] text-steel">${ov.recent_alerts.length}</span>`)}
+  <section class="grid grid-cols-1 lg:grid-cols-3 gap-6" data-reveal>
+    <div class="card">${panelHead("Rack health", `<a href="#/racks" class="text-electric text-[13px] font-semibold">All racks ↗</a>`)}${rackHealth(cells)}</div>
+    <div class="card">${panelHead("Recent alerts", `<span class="font-mono text-[11px] text-steel">${ov.recent_alerts.length}</span>`)}
       <ul>${ov.recent_alerts.map((a) => alertRow(a, ov.as_of)).join("") || `<li class="px-4 py-6 muted-note">No alerts.</li>`}</ul>
       <div class="px-4 py-3 border-t border-paper/10"><a href="#/alerts" class="text-electric text-[13px] font-semibold">Alert log ↗</a></div></div>
-    <div class="card" data-reveal>${panelHead("Recommendations", `<a href="#/optimization" class="text-electric text-[13px] font-semibold">Review ↗</a>`)}
+    <div class="card">${panelHead("Recommendations", `<a href="#/optimization" class="text-electric text-[13px] font-semibold">Review ↗</a>`)}
       ${ov.top_recommendations.map(recRow).join("") || `<p class="px-4 py-6 muted-note">No rule fires at the latest reading.</p>`}
       <p class="px-4 py-3 border-t border-paper/10 text-[11px] text-steel">${esc(ov.disclaimer)}</p></div>
   </section>`;
