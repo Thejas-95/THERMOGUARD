@@ -111,3 +111,11 @@ def test_no_hardware_control_code() -> None:
     pattern = re.compile(r"^\s*(import|from)\s+(pymodbus|pysnmp|BAC0|bacpypes|paho)\b", re.M)
     for path in (ROOT / "app").rglob("*.py"):
         assert not pattern.search(path.read_text(encoding="utf-8")), path
+
+
+def test_rack_sparkline_history(client, real_df) -> None:
+    body = client.get("/api/v1/racks", params={"spark": 3}).json()
+    r1 = next(r for r in body["racks"] if r["rack_id"] == "RACK-01")
+    expected = real_df[real_df["rack_id"] == "RACK-01"].sort_values("timestamp")["temperature_c"].tail(3).tolist()
+    assert r1["recent_temperatures_c"] == expected
+    assert client.get("/api/v1/racks").json()["racks"][0]["recent_temperatures_c"] is None

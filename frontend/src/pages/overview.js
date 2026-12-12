@@ -1,4 +1,5 @@
 import { api } from "../api.js";
+import { openRackDrawer } from "../rackpanel.js";
 import { lineChart, barChart, SERIES, THRESHOLD, destroyCharts } from "../charts.js";
 import {
   esc, icon, num, temp, watts, kw, pct, ms, signed, fmtTs, fmtTime, fmtShort, relToAsOf, kpiCard, pageHeader, rangeTabs,
@@ -13,11 +14,25 @@ function rackTile(c, selected) {
   const tag = c.is_anomaly
     ? `<div class="text-[11px] text-violet-700 bg-violet-50 px-1.5 py-0.5 rounded w-fit">${icon("troubleshoot", "icon-xs")} Anomaly ${signed(c.residual_c, 1, " °C")}</div>`
     : `<div class="text-[11px] ${b.chip} px-1.5 py-0.5 rounded w-fit">${b.label} band</div>`;
-  return `<button type="button" data-rack="${esc(c.rack_id)}" class="text-left p-3 rounded border ${s.border} ${c.status === "normal" ? "bg-surface" : c.status === "warning" ? "bg-amber-50/40" : "bg-red-50/40"} hover:border-primary-container transition-all flex flex-col justify-between ${selected ? "ring-2 ring-primary-container" : ""}">
+  return `<button type="button" data-rack="${esc(c.rack_id)}" class="text-left p-3 rounded border ${s.border} ${c.status === "normal" ? "bg-surface" : c.status === "warning" ? "bg-amber-50/40" : "bg-red-50/40"} hover:border-primary-container hover:-translate-y-0.5 hover:shadow-md transition-all flex flex-col justify-between ${c.status === "critical" ? "crit-pulse" : ""} ${selected ? "ring-2 ring-primary-container" : ""}">
     <div class="flex justify-between items-center w-full"><span class="text-headline-sm">${esc(c.rack_id)}</span><span class="w-2.5 h-2.5 rounded-full ${s.dot}" title="${s.label}"></span></div>
     <div class="my-2"><div class="text-headline-md ${s.text}">${temp(c.temperature_c)}</div><div class="text-body-sm text-on-surface-variant">${watts(c.power_consumption_w)} / ${pct(c.server_utilization_pct)} util</div></div>
     ${tag}
   </button>`;
+}
+
+/** Segmented normal/warning/critical proportion bar (2px surface gaps between segments). */
+function statusBar(cells) {
+  const total = cells.length || 1;
+  const parts = ["normal", "warning", "critical"].map((k) => [k, cells.filter((c) => c.status === k).length]);
+  return `<div class="mb-4" data-reveal>
+    <div class="flex h-2.5 gap-[2px] rounded-full overflow-hidden bg-surface" role="img" aria-label="${parts.map(([k, n]) => `${n} ${k}`).join(", ")}">
+      ${parts.filter(([, n]) => n).map(([k, n]) => `<div class="${STATUS[k].dot} h-full origin-left" style="width:${(n / total) * 100}%;animation:progress-fill 0.9s cubic-bezier(0.4,0,0.2,1) both"></div>`).join("")}
+    </div>
+    <div class="flex gap-4 mt-2 font-mono-tg text-[11px] tracking-[0.15em] uppercase text-on-surface-variant">
+      ${parts.map(([k, n]) => `<span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${STATUS[k].dot}"></span>${n} ${STATUS[k].label}</span>`).join("")}
+    </div>
+  </div>`;
 }
 
 function inspector(cell, fc, recs) {
@@ -55,7 +70,7 @@ function inspector(cell, fc, recs) {
            </div>`
         : `<div class="p-3 rounded border border-outline-variant text-body-sm text-on-surface-variant">No rule fires for this rack at the latest reading.</div>`}
     </div>
-    <a href="#/racks?rack=${encodeURIComponent(cell.rack_id)}" class="text-primary text-body-sm font-semibold mt-auto">Open full rack history →</a>
+    <button type="button" data-drawer="${esc(cell.rack_id)}" class="text-left text-primary text-body-sm font-semibold mt-auto">Open rack details, gauge &amp; history →</button>
   </div>`;
 }
 
@@ -132,6 +147,7 @@ async function render(el, ctx) {
           <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-crit"></span>Critical ≥ ${heat.bands[3].min_c} °C</span>
         </div>
       </div>
+      ${statusBar(cells)}
       <div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 gap-3 flex-1" id="rack-grid">
         ${cells.map((c) => rackTile(c, c.rack_id === state.selected)).join("")}
       </div>
@@ -211,7 +227,11 @@ async function render(el, ctx) {
     el.querySelectorAll("[data-rack]").forEach((x) => x.classList.toggle("ring-primary-container", x.dataset.rack === state.selected));
     el.querySelector("#inspector").innerHTML = inspector(cells.find((c) => c.rack_id === state.selected), fcByRack[state.selected], recs);
     bindRecButtons(el, rerender);
+    bindDrawer();
   }));
+  el.querySelectorAll("[data-rack]").forEach((b) => b.addEventListener("dblclick", () => openRackDrawer(b.dataset.rack, { onChange: () => { ctx.refreshShell(); rerender(); } })));
+  const bindDrawer = () => el.querySelectorAll("[data-drawer]").forEach((b) => (b.onclick = () => openRackDrawer(b.dataset.drawer, { onChange: () => { ctx.refreshShell(); rerender(); } })));
+  bindDrawer();
   bindRecButtons(el, rerender);
   el.querySelector("[data-action=read-all]").addEventListener("click", async () => { await api.markRead(); ctx.refreshShell(); rerender(); });
 }

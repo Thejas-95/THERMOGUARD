@@ -1,10 +1,11 @@
 import { api } from "../api.js";
 import { lineChart, SERIES, THRESHOLD } from "../charts.js";
+import { gauge, sparkline, openRackDrawer } from "../rackpanel.js";
 import {
   esc, icon, num, temp, watts, pct, ms, signed, fmtShort, fmtTime, pageHeader, rangeTabs, statusChip, bandChip, riskChip, nullable, STATUS,
 } from "../ui.js";
 
-const state = { search: "", status: "", sort: "id", order: "asc", range: "24h", selected: null };
+const state = { search: "", status: "", sort: "temp", order: "desc", range: "24h", selected: null, view: "cards" };
 let detailChart = [];
 
 const COLS = [
@@ -93,37 +94,85 @@ function drawDetail(root, d, warning) {
   ];
 }
 
+function rackCard(r, th, i) {
+  const s = STATUS[r.status];
+  return `<button type="button" data-card="${esc(r.rack_id)}" data-reveal style="animation-delay:${Math.min(i * 40, 500)}ms"
+      class="rack-card text-left card p-4 flex flex-col gap-3 ${r.status === "critical" ? "border-red-300 crit-pulse" : r.status === "warning" ? "border-amber-300" : ""}">
+    <div class="flex items-start justify-between gap-2 w-full">
+      <div><div class="text-headline-md">${esc(r.rack_id)}</div>
+        <div class="font-mono-tg text-[10px] tracking-[0.2em] uppercase text-on-surface-variant">${r.row ? `Row ${esc(r.row)} · ` : ""}${fmtShort(r.timestamp)}</div></div>
+      ${statusChip(r.status)}
+    </div>
+    <div class="flex items-end justify-between w-full">
+      <div class="text-[40px] leading-none font-semibold tracking-tight ${s.text}">${num(r.temperature_c, 1)}<span class="text-body-md text-on-surface-variant ml-1">°C</span></div>
+      ${sparkline(r.recent_temperatures_c || [], { color: r.status === "critical" ? THRESHOLD.critical : r.status === "warning" ? "#c2650a" : SERIES.s1 })}
+    </div>
+    ${gauge(r.temperature_c, th, { labels: false })}
+    <div class="grid grid-cols-3 gap-2 w-full pt-1">
+      ${[["Power", num(r.power_consumption_w, 1), "W"], ["Airflow", num(r.airflow_m_s, 2), "m/s"], ["Util", num(r.server_utilization_pct, 0), "%"]]
+        .map(([l, v, u]) => `<div><div class="font-mono-tg text-[10px] tracking-[0.2em] uppercase text-on-surface-variant">${l}</div><div class="text-body-lg font-semibold">${v}<span class="text-body-sm text-on-surface-variant ml-0.5">${u}</span></div></div>`).join("")}
+    </div>
+  </button>`;
+}
+
 async function render(el, ctx) {
   const q = new URLSearchParams(location.hash.split("?")[1] || "");
   if (q.get("rack")) state.selected = q.get("rack");
-  const list = await api.racks({ search: state.search, status: state.status, sort: state.sort, order: state.order });
+  if (q.get("view")) state.view = q.get("view");
+  state.view = state.view || "cards";
+  const [all, list, meta] = await Promise.all([
+    api.racks({}),
+    api.racks({ search: state.search, status: state.status, sort: state.sort, order: state.order, spark: 12 }),
+    api.meta(),
+  ]);
   if (!ctx.isCurrent()) return;
+  const th = meta.thresholds;
   if (!state.selected) state.selected = list.racks[0]?.rack_id;
+  const counts = { "": all.count, normal: 0, warning: 0, critical: 0 };
+  all.racks.forEach((r) => counts[r.status]++);
+  const tabs = [["", "All"], ["normal", "Normal"], ["warning", "Warning"], ["critical", "Critical"]];
   el.innerHTML = `
-    ${pageHeader("Rack Intelligence", `Each rack's latest reading from ${esc(list.data_source)}. Click a row for its full history, forecast and anomaly check.`)}
-    <div class="card card-pad space-y-4">
-      <div class="flex flex-wrap gap-3 items-center">
-        <label class="relative">${icon("search", "absolute left-2 top-1.5 text-on-surface-variant icon-sm")}<input class="input pl-8" placeholder="Search rack id" value="${esc(state.search)}" id="f-search" /></label>
-        <select class="input" id="f-status">
-          ${["", "normal", "warning", "critical"].map((s) => `<option value="${s}" ${s === state.status ? "selected" : ""}>${s ? s[0].toUpperCase() + s.slice(1) : "All statuses"}</option>`).join("")}
-        </select>
-        <span class="muted-note">${list.count} rack${list.count === 1 ? "" : "s"}</span>
+    ${pageHeader("Rack Intelligence", `Every rack, every reading from ${esc(list.data_source)}. Open a rack for its thermal condition, trend and recommendations.`)}
+    <div class="flex flex-wrap gap-3 items-center justify-between">
+      <div class="inline-flex gap-1 p-1 border border-outline-variant rounded bg-white" role="tablist">
+        ${tabs.map(([v, l]) => `<button class="tab ${state.status === v ? "tab-active" : ""} font-mono-tg !text-[11px] tracking-[0.15em] uppercase" data-status="${v}" role="tab" aria-selected="${state.status === v}">${l} <b>${counts[v]}</b></button>`).join("")}
       </div>
-      <div class="overflow-x-auto" id="tbl">${table(list)}</div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <label class="relative">${icon("search", "absolute left-2 top-1.5 text-on-surface-variant icon-sm")}<input class="input pl-8" placeholder="Search rack id" value="${esc(state.search)}" id="f-search" /></label>
+        <select class="input" id="f-sort" aria-label="Sort">
+          ${[["temp:desc", "Hottest first"], ["temp:asc", "Coolest first"], ["power:desc", "Highest power"], ["utilization:desc", "Highest utilization"], ["airflow:asc", "Lowest airflow"], ["status:desc", "Worst status"], ["id:asc", "Rack id"]]
+            .map(([v, l]) => `<option value="${v}" ${`${state.sort}:${state.order}` === v ? "selected" : ""}>${l}</option>`).join("")}
+        </select>
+        <div class="inline-flex border border-outline-variant rounded bg-white p-1 gap-1">
+          <button class="tab ${state.view === "cards" ? "tab-active" : ""}" data-view="cards" aria-label="Card view">${icon("grid_view", "icon-sm")}</button>
+          <button class="tab ${state.view === "table" ? "tab-active" : ""}" data-view="table" aria-label="Table view">${icon("table_rows", "icon-sm")}</button>
+        </div>
+      </div>
     </div>
-    <div id="detail"></div>`;
+    <div class="font-mono-tg text-[11px] tracking-[0.2em] uppercase text-on-surface-variant">Showing ${list.count} of ${all.count} racks · as of ${fmtShort(list.as_of)}</div>
+    ${state.view === "cards"
+      ? `<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">${list.racks.map((r, i) => rackCard(r, th, i)).join("") || `<div class="card card-pad muted-note">No racks match.</div>`}</div>`
+      : `<div class="card card-pad"><div class="overflow-x-auto" id="tbl">${table(list)}</div></div><div id="detail"></div>`}`;
 
   const reload = () => render(el, ctx);
   let t;
   el.querySelector("#f-search").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { state.search = e.target.value; reload().then(() => { const i = el.querySelector("#f-search"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }); }, 250); });
-  el.querySelector("#f-status").addEventListener("change", (e) => { state.status = e.target.value; reload(); });
-  el.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
-    if (state.sort === b.dataset.sort) state.order = state.order === "asc" ? "desc" : "asc";
-    else { state.sort = b.dataset.sort; state.order = b.dataset.sort === "id" ? "asc" : "desc"; }
-    reload();
-  }));
-  el.querySelectorAll("[data-row]").forEach((tr) => tr.addEventListener("click", () => { state.selected = tr.dataset.row; history.replaceState(null, "", `#/racks?rack=${encodeURIComponent(state.selected)}`); reload(); }));
-  await loadDetail(el, ctx);
+  el.querySelectorAll("[data-status]").forEach((b) => b.addEventListener("click", () => { state.status = b.dataset.status; reload(); }));
+  el.querySelector("#f-sort").addEventListener("change", (e) => { [state.sort, state.order] = e.target.value.split(":"); reload(); });
+  el.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { state.view = b.dataset.view; history.replaceState(null, "", `#/racks?view=${state.view}`); reload(); }));
+  el.querySelectorAll("[data-card]").forEach((b) => b.addEventListener("click", () => openRackDrawer(b.dataset.card, { onChange: () => ctx.refreshShell() })));
+  if (state.view === "table") {
+    el.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
+      if (state.sort === b.dataset.sort) state.order = state.order === "asc" ? "desc" : "asc";
+      else { state.sort = b.dataset.sort; state.order = b.dataset.sort === "id" ? "asc" : "desc"; }
+      reload();
+    }));
+    el.querySelectorAll("[data-row]").forEach((tr) => tr.addEventListener("click", () => { state.selected = tr.dataset.row; history.replaceState(null, "", `#/racks?view=table&rack=${encodeURIComponent(state.selected)}`); reload(); }));
+    await loadDetail(el, ctx);
+  } else if (q.get("rack") && !q.get("view")) {
+    openRackDrawer(q.get("rack"), { onChange: () => ctx.refreshShell() });
+    history.replaceState(null, "", "#/racks");
+  }
 }
 
 async function loadDetail(el, ctx) {

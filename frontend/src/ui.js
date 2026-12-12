@@ -106,15 +106,34 @@ export function nullable(value, formatted, reason) {
 }
 
 export function kpiCard({ label, iconName, iconCls = "text-primary", value, valueCls = "", sub = "", title = "" }) {
-  return `<div class="card p-4 flex flex-col justify-between" ${title ? `title="${esc(title)}"` : ""}>
-    <div class="flex items-center justify-between mb-2"><span class="kpi-label">${esc(label)}</span>${icon(iconName, iconCls)}</div>
-    <div><div class="text-headline-lg ${valueCls}">${value}</div><div class="text-body-sm text-on-surface-variant mt-1 flex items-center gap-1">${sub}</div></div>
+  return `<div class="card p-4 flex flex-col justify-between gap-3 transition-shadow hover:shadow-md" data-reveal ${title ? `title="${esc(title)}"` : ""}>
+    <div class="flex items-center justify-between"><span class="font-mono-tg text-[10px] tracking-[0.22em] uppercase text-on-surface-variant">${esc(label)}</span>${icon(iconName, iconCls)}</div>
+    <div><div class="text-[30px] leading-tight font-semibold tracking-tight ${valueCls}">${value}</div><div class="text-body-sm text-on-surface-variant mt-1 flex items-center gap-1">${sub}</div></div>
   </div>`;
 }
 
+// Two-line display headline (second line in blue), as on the reference site.
+const HEADLINES = {
+  "Data Centre Overview": ["Thermal intelligence.", "From real readings only."],
+  "Rack Intelligence": ["Every rack.", "Every reading."],
+  "Thermal Heatmap": ["The floor,", "reading by reading."],
+  "AI Predictions": ["Where temperatures head.", "With honest uncertainty."],
+  "Cooling Optimization": ["Cooling intelligence.", "Guardrails first."],
+  "Energy Analytics": ["Energy, measured.", "IT and cooling power."],
+  "Alerts & Events": ["Alerts & events.", "Derived from thresholds."],
+  "Ask THERMOGUARD": ["Ask THERMOGUARD.", "Grounded in the data."],
+};
+
 export function pageHeader(title, subtitle, actions = "") {
-  return `<div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
-    <div><h2 class="text-headline-xl">${esc(title)}</h2><p class="text-body-lg text-on-surface-variant">${subtitle}</p></div>
+  const lines = HEADLINES[title] || [title, ""];
+  return `<div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-2">
+    <div class="space-y-3 max-w-4xl">
+      <div class="font-mono-tg text-[11px] tracking-[0.25em] uppercase text-on-surface-variant">Data centre operations / ${esc(title)}</div>
+      <h2 class="font-extrabold uppercase leading-[0.98] tracking-[-0.035em] text-[clamp(1.9rem,3.8vw,3.4rem)]" aria-label="${esc(title)}">
+        <span class="block text-on-surface" data-line>${esc(lines[0])}</span>${lines[1] ? `<span class="block text-primary-container" data-line>${esc(lines[1])}</span>` : ""}
+      </h2>
+      <p class="text-body-lg text-on-surface-variant">${subtitle}</p>
+    </div>
     <div class="flex items-center gap-2 flex-wrap">${actions}</div>
   </div>`;
 }

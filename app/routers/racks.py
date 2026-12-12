@@ -32,6 +32,7 @@ def list_racks(
     status: Optional[Literal["normal", "warning", "critical"]] = None,
     sort: Literal["id", "temp", "power", "airflow", "utilization", "cooling_power", "status"] = "id",
     order: Literal["asc", "desc"] = "asc",
+    spark: int = Query(0, ge=0, le=96, description="Include each rack's last N measured temperatures for sparklines"),
     store: DataStore = Depends(svc.get_store),
 ) -> RackListResponse:
     df = svc.require_data(store)
@@ -45,6 +46,10 @@ def list_racks(
     rows = rows.assign(_status_rank=rows["status"].map(STATUS_RANK))
     rows = rows.sort_values([SORT_COLUMNS[sort], "rack_id"], ascending=[order == "asc", True])
 
+    recent: dict[str, list[float]] = {}
+    if spark:
+        for rid, g in df.sort_values("timestamp").groupby("rack_id"):
+            recent[rid] = [float(t) for t in g["temperature_c"].tail(spark)]
     racks = []
     for row in rows.itertuples(index=False):
         topo_row, zone = an.topology_for(row.rack_id, cfg)
@@ -54,6 +59,7 @@ def list_racks(
             "zone": zone,
             "active": float(row.power_consumption_w) > cfg.thresholds.active_power_w,
             "reporting_at_latest": row.timestamp == latest_ts,
+            "recent_temperatures_c": recent.get(row.rack_id) if spark else None,
         })
     return RackListResponse(**svc.envelope(store), count=len(racks), racks=racks)
 

@@ -16,6 +16,30 @@ Chart.defaults.font.family = "Inter, system-ui, sans-serif";
 Chart.defaults.font.size = 12;
 Chart.defaults.color = TEXT;
 
+// Vertical crosshair at the hovered index (as on the reference site's charts).
+const crosshair = {
+  id: "tgCrosshair",
+  afterDatasetsDraw(chart) {
+    const active = chart.tooltip?.getActiveElements?.() || [];
+    if (!active.length || chart.config.type !== "line") return;
+    const x = active[0].element.x;
+    const { top, bottom } = chart.chartArea;
+    const ctx = chart.ctx;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x, top);
+    ctx.lineTo(x, bottom);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(23,33,43,0.35)";
+    ctx.setLineDash([3, 3]);
+    ctx.stroke();
+    ctx.restore();
+  },
+};
+Chart.register(crosshair);
+
+const reduced = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
 const live = new Set();
 export function destroyCharts() {
   for (const c of live) c.destroy();
@@ -26,14 +50,22 @@ function baseOptions({ yTitle, yUnit = "", legend = true, suggestedMin, suggeste
   return {
     responsive: true,
     maintainAspectRatio: false,
-    animation: false,
+    animation: reduced() ? false : { duration: 700, easing: "easeOutQuart" },
     interaction: { mode: "index", intersect: false },
     plugins: {
       legend: {
         display: legend,
         position: "top",
         align: "end",
-        labels: { usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 14, filter: (item) => !item.text.startsWith("_") },
+        labels: {
+          usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 14,
+          filter: (item) => !item.text.startsWith("_"),
+          // Swatch takes the series' line colour, never its translucent area fill.
+          generateLabels: (chart) => Chart.defaults.plugins.legend.labels.generateLabels(chart).map((l) => {
+            const ds = chart.data.datasets[l.datasetIndex];
+            return ds?.borderColor ? { ...l, fillStyle: ds.borderColor, strokeStyle: ds.borderColor } : l;
+          }),
+        },
       },
       tooltip: {
         backgroundColor: "#17212B",
@@ -72,6 +104,7 @@ export function lineChart(canvas, { labels, series, yTitle, yUnit, suggestedMin,
         data: s.data,
         borderColor: s.color,
         backgroundColor: s.fillColor || s.color,
+        pointBackgroundColor: s.color,
         borderWidth: s.dash ? 1.5 : 2,
         borderDash: s.dash || [],
         pointRadius: s.points === false ? 0 : 4,

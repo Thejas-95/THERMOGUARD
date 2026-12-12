@@ -290,6 +290,9 @@ class RackSummary(RackReading):
     zone: Optional[str] = None
     active: bool
     reporting_at_latest: bool = Field(description="False if the rack has no reading at the fleet's latest timestamp.")
+    recent_temperatures_c: Optional[list[float]] = Field(
+        None, description="The rack's last `spark` measured temperatures, oldest first (only when spark > 0)."
+    )
 
 
 class RackListResponse(Envelope):
