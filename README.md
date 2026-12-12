@@ -16,12 +16,58 @@ random, simulated or back-filled data anywhere in the code, and a test fails the
 
 ## 1. Run it
 
+### One-click local run (Windows) — works without Render or Firebase
+
+1. Install **Python 3.12** (tick "Add to PATH") and **Node.js LTS**.
+2. Put your Gemini keys in `.env` (created from `.env.example` on first run):
+   `GEMINI_API_KEYS=key1,key2,key3,key4,key5`
+3. Double-click **`run-local.cmd`** (or `powershell -ExecutionPolicy Bypass -File run-local.ps1`).
+
+It checks Python/Node, creates `.env` if missing, installs dependencies the first time, starts the
+API (`http://localhost:8000`) and the dashboard (`http://localhost:5173`) in two windows, waits for
+the API to be healthy, reports how many Gemini keys were loaded, and opens the browser.
+Close the two "THERMOGUARD" windows to stop. `-Install` forces a dependency reinstall.
+Add `?nointro` to the dashboard URL to skip the intro.
+
+The local dashboard (`npm run dev`) always talks to the local API (`frontend/.env.development`),
+so it keeps working if the hosted site or Render is down. Gemini keys live only in the backend
+`.env`; never put them in a `frontend/.env*` file (anything prefixed `VITE_` is shipped to browsers).
+
+### Environment variables (backend `.env`, or Render → Environment)
+
+| Variable | Local `.env` | Render | Purpose |
+|---|---|---|---|
+| `GEMINI_API_KEYS` | your keys, comma-separated | same (secret) | Assistant keys; on a quota/limit error the next key is used automatically |
+| `GEMINI_API_KEY_1` … `_5` | optional | optional | Alternative to the comma list (both forms combine, duplicates removed) |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | same | Gemini model |
+| `GEMINI_RATE_LIMIT_COOLDOWN_S` | `60` | same | Rest time for a key after a per-minute limit (if Google gives no retry delay) |
+| `GEMINI_DAILY_QUOTA_COOLDOWN_S` | `3600` | same | Rest time for a key after a daily-quota error |
+| `ASSISTANT_MAX_REQUESTS_PER_MIN` | `20` | same | App-side cap on assistant questions |
+| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | `https://thermoguard.web.app,https://thermoguard.firebaseapp.com,http://localhost:5173` | Allowed dashboard origins |
+| `DB_PATH` | `thermoguard.db` | `/tmp/thermoguard.db` | SQLite file (ack/dismiss state, read alerts, ingested rows) |
+| `DATA_FILE` | `ecodc_sample_server_data.csv` | (default) | Source CSV |
+| `CONFIG_FILE` | `config.yaml` | (default) | Thresholds and model settings |
+| `TOPOLOGY_FILE` | empty | (default) | Optional rack → row/zone map |
+| `WATCH_DIR`, `WATCH_INTERVAL_S` | empty, `10` | (unset) | Optional folder watcher for new CSVs |
+| `LOG_LEVEL` | `INFO` | `INFO` | Logging |
+| `PYTHON_VERSION` | — | `3.12.7` (or rely on `.python-version`) | Render native-Python runtime version |
+
+A variable already set in the real environment wins over `.env` (so Render's settings are never
+overridden by a stray file). `.env` may be saved as UTF-8, UTF-8 with BOM or UTF-16 (PowerShell's
+default); quotes and `# comments` are handled.
+
+### Manual run
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env
 uvicorn app.main:app --reload --port 8000
+# second terminal:
+cd frontend
+npm install
+npm run dev
 ```
 
 - API: `http://localhost:8000/api/v1/...`

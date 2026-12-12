@@ -47,6 +47,10 @@ def create_app(settings: Settings | None = None, gemini: GeminiKeyPool | None = 
     )
     app.state.store = store
     app.state.gemini = gemini if gemini is not None else GeminiKeyPool.from_env()
+    logging.getLogger("thermoguard").info(
+        "Gemini assistant: %d API key(s) configured, model %s",
+        len(app.state.gemini.keys), app.state.gemini.model,
+    )
     app.state.assistant_limiter = RequestLimiter(int(os.environ.get("ASSISTANT_MAX_REQUESTS_PER_MIN", "20")))
     logging.getLogger(__name__).info("Gemini assistant: %d key(s) configured", len(app.state.gemini.keys))
     app.add_middleware(

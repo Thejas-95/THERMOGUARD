@@ -37,16 +37,49 @@ NUMERIC_COLUMNS: list[str] = [
 REQUIRED_COLUMNS: list[str] = ["timestamp", "rack_id", *NUMERIC_COLUMNS]
 
 
+def _read_text_any_encoding(path: Path) -> str:
+    """Read a text file written by any common Windows/Unix editor (UTF-8, UTF-8 BOM, UTF-16 LE/BE)."""
+    data = path.read_bytes()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16")
+    return data.decode("utf-8-sig")
+
+
+def _parse_dotenv_line(raw: str) -> tuple[str, str] | None:
+    """KEY=VALUE, optional `export `, optional quotes, `# comment` after an unquoted value."""
+    line = raw.strip()
+    if not line or line.startswith("#") or "=" not in line:
+        return None
+    if line.startswith("export "):
+        line = line[len("export "):].lstrip()
+    key, value = line.split("=", 1)
+    key, value = key.strip(), value.strip()
+    if not key:
+        return None
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    else:
+        hash_at = next((i for i, ch in enumerate(value) if ch == "#" and (i == 0 or value[i - 1].isspace())), None)
+        if hash_at is not None:
+            value = value[:hash_at].rstrip()
+    return key, value
+
+
 def _load_dotenv(path: Path) -> None:
-    """Read KEY=VALUE lines from a .env file into os.environ (existing vars win)."""
-    if not path.exists():
+    """Read KEY=VALUE lines from a .env file into os.environ.
+
+    A variable already set (non-empty) in the real environment wins, so hosting platforms such as
+    Render keep control; an empty one is filled from .env.
+    """
+    if not path.is_file():
         return
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
+    for raw in _read_text_any_encoding(path).splitlines():
+        parsed = _parse_dotenv_line(raw)
+        if parsed is None:
             continue
-        key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        key, value = parsed
+        if not os.environ.get(key):
+            os.environ[key] = value
 
 
 def _resolve(path_str: str | None) -> Path | None:
@@ -77,7 +110,7 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         _load_dotenv(PROJECT_ROOT / ".env")
-        origins = os.environ.get("CORS_ORIGINS", "http://localhost:5173")
+        origins = os.environ.get("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
         return cls(
             data_file=_resolve(os.environ.get("DATA_FILE", "ecodc_sample_server_data.csv")),  # type: ignore[arg-type]
             config_file=_resolve(os.environ.get("CONFIG_FILE", "config.yaml")),  # type: ignore[arg-type]

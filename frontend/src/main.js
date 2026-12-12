@@ -216,10 +216,18 @@ async function route() {
 async function start() {
   layout();
   renderShell();
-  if (shouldShowIntro()) await playIntro();
+  // The dashboard loads behind the intro, so dismissing it crossfades straight onto live content.
+  const intro = shouldShowIntro() ? playIntro() : null;
   window.addEventListener("hashchange", route);
   refreshShell();
   route();
+  if (intro) {
+    await intro;
+    // Replay the page's entrance motion now that it is visible.
+    const el = document.getElementById("page");
+    revealPage(el);
+    el.querySelectorAll(".reveal").forEach((n) => { n.style.animation = "none"; void n.offsetWidth; n.style.animation = ""; });
+  }
   subscribe(
     (event) => {
       if (shell.paused) {
