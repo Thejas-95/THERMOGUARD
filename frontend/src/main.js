@@ -15,11 +15,11 @@ import alerts from "./pages/alerts.js";
 import assistant from "./pages/assistant.js";
 
 const ROUTES = [
-  { path: "overview", label: "Overview", icon: "dashboard", page: overview },
+  { path: "overview", label: "Facility Overview", icon: "dashboard", page: overview },
   { path: "racks", label: "Rack Intelligence", icon: "dns", page: racks },
-  { path: "heatmap", label: "Thermal Heatmap", icon: "grid_on", page: heatmap, badge: "hot" },
-  { path: "predictions", label: "AI Predictions", icon: "query_stats", page: predictions, badge: "risk" },
-  { path: "optimization", label: "Cooling Optimization", icon: "ac_unit", page: optimization, badge: "open" },
+  { path: "heatmap", label: "Thermal Heatmap", icon: "device_thermostat", page: heatmap, badge: "hot" },
+  { path: "predictions", label: "AI Predictions", icon: "neurology", page: predictions, badge: "risk" },
+  { path: "optimization", label: "Cooling Optimization", icon: "mode_fan", page: optimization, badge: "open" },
   { path: "energy", label: "Energy Analytics", icon: "bolt", page: energy },
   { path: "alerts", label: "Alerts & Events", icon: "notifications", page: alerts, badge: "unread" },
   { path: "assistant", label: "Ask THERMOGUARD", icon: "forum", page: assistant },
@@ -30,39 +30,39 @@ const shell = { meta: null, unread: null, status: null, pue: null, badges: {}, s
 function layout() {
   if (localStorage.getItem("tg-nav-collapsed") === "1") document.body.classList.add("nav-collapsed");
   document.getElementById("root").innerHTML = `
-  <aside class="tg-side hidden md:flex flex-col h-screen w-64 bg-sidebar fixed top-0 left-0 z-40 select-none">
-    <div class="p-4 flex flex-col h-full">
-      <a href="#/overview" class="flex items-center gap-3 px-2 py-3 mb-4">
-        <div class="w-8 h-8 shrink-0 rounded bg-primary flex items-center justify-center text-white">${icon("bolt", "icon-sm")}</div>
-        <div class="nav-label leading-tight"><div class="text-headline-md tracking-wide"><span class="text-surface-bright">THERMO</span><span class="text-primary-fixed-dim">GUARD</span></div><div class="text-body-sm text-surface-variant">DC Thermal Intelligence</div></div>
-      </a>
-      <div class="nav-label font-mono-tg text-[10px] tracking-[0.25em] text-surface-variant/70 px-3 mb-2">CONTROL ROOM</div>
-      <nav class="space-y-1 flex-1 overflow-y-auto" id="nav">
-        ${ROUTES.map((r) => `<a class="nav-link" href="#/${r.path}" data-route="${r.path}" title="${r.label}">${icon(r.icon)}<span class="nav-label">${r.label}</span>${r.badge ? `<span class="nav-label ml-auto" data-badge="${r.badge}"></span>` : ""}</a>`).join("")}
+  <aside class="tg-side hidden md:flex flex-col h-screen w-60 bg-ink border-r border-paper/10 fixed top-0 left-0 z-40 select-none">
+    <a href="#/overview" class="flex items-center gap-3 h-14 px-5 border-b border-paper/10">
+      <span class="w-6 h-6 shrink-0 border border-paper/60 grid place-items-center"><span class="w-3 h-[2px] bg-paper"></span></span>
+      <span class="nav-label text-[15px] font-extrabold tracking-tight"><span class="text-paper">THERMO</span><span class="text-electric">GUARD</span></span>
+    </a>
+    <div class="flex flex-col flex-1 min-h-0 p-3">
+      <div class="nav-label font-mono text-[10px] tracking-[0.28em] text-steel/70 px-2 mt-3 mb-3">CONTROL ROOM</div>
+      <nav class="space-y-0.5 flex-1 overflow-y-auto" id="nav">
+        ${ROUTES.map((r) => `<a class="nav-link" href="#/${r.path}" data-route="${r.path}" title="${r.label}">${icon(r.icon, "icon-sm")}<span class="nav-label">${r.label}</span>${r.badge ? `<span class="nav-label ml-auto" data-badge="${r.badge}"></span>` : ""}</a>`).join("")}
       </nav>
-      <div class="side-extra rounded-lg border border-white/10 p-3 mb-3" id="side-kpi"></div>
-      <div class="side-extra text-body-sm text-surface-variant space-y-1 mb-3" id="side-meta"></div>
-      <button class="nav-link w-full" id="collapse-btn" aria-label="Collapse sidebar">${icon("left_panel_close")}<span class="nav-label">Collapse</span></button>
+      <div class="side-extra border border-paper/10 bg-graphite/60 rounded p-3 mb-3" id="side-kpi"></div>
+      <button class="nav-link w-full" id="collapse-btn" aria-label="Collapse sidebar">${icon("left_panel_close", "icon-sm")}<span class="nav-label">Collapse</span></button>
     </div>
   </aside>
-  <div class="tg-main md:ml-64 flex flex-col min-h-screen">
-    <header class="sticky top-0 z-30 bg-surface/90 backdrop-blur border-b border-outline-variant flex flex-wrap gap-3 justify-between items-center px-6 py-3">
-      <div class="flex items-center gap-4 flex-wrap">
-        <div class="flex items-center gap-2"><span class="font-mono-tg text-[10px] tracking-[0.25em] text-on-surface-variant">THERMOGUARD</span><span class="text-outline">/</span><span class="text-headline-sm" id="crumb"></span></div>
-        <div class="flex items-center gap-2 px-3 py-1 bg-surface-container-high rounded border border-outline-variant text-body-sm" id="sys-status"></div>
+  <div class="tg-main md:ml-60 flex flex-col min-h-screen">
+    <header class="sticky top-0 z-30 h-14 bg-carbon/85 backdrop-blur border-b border-paper/10 flex gap-3 justify-between items-center px-6">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="font-mono text-[10px] tracking-[0.28em] text-steel">DATASET</span>
+        <span class="font-bold text-[15px] truncate" id="crumb-src">—</span>
+        <span id="sys-status"></span>
       </div>
-      <div class="flex items-center gap-3">
-        <div class="hidden lg:flex items-center gap-2 text-body-sm text-on-surface-variant" id="as-of" title="All times and ranges are measured from the latest timestamp in the data, not from your clock."></div>
-        <button id="live-btn" class="flex items-center gap-2 px-3 py-1.5 rounded border border-outline-variant bg-white font-mono-tg text-[11px] tracking-[0.2em] hover:border-primary-container"></button>
+      <div class="flex items-center gap-2.5">
+        <button id="live-btn" class="flex items-center gap-2 px-2.5 py-1 rounded border border-paper/15 bg-ink font-mono text-[11px] font-semibold tracking-[0.18em] hover:border-electric/60"></button>
+        <span class="hidden lg:inline-flex items-center px-2.5 py-1 rounded border border-paper/15 bg-ink font-mono text-[11px] tracking-[0.12em]" id="as-of" title="'Now' is the latest timestamp in the data, not your clock."></span>
         <div class="relative">
-          <button id="bell" class="p-2 rounded hover:bg-surface-container relative text-on-surface-variant hover:text-primary" aria-haspopup="true" aria-expanded="false">${icon("notifications")}<span id="bell-dot"></span></button>
-          <div id="notif" class="hidden absolute right-0 mt-2 w-[380px] max-w-[90vw] card shadow-xl z-50"></div>
+          <button id="bell" class="p-1.5 rounded hover:bg-paper/5 relative text-steel hover:text-paper" aria-haspopup="true" aria-expanded="false" aria-label="Notifications">${icon("notifications")}<span id="bell-dot"></span></button>
+          <div id="notif" class="hidden absolute right-0 mt-2 w-[380px] max-w-[90vw] bg-carbon border border-paper/15 rounded shadow-2xl z-50"></div>
         </div>
       </div>
     </header>
-    <nav class="md:hidden flex overflow-x-auto gap-1 px-3 py-2 bg-sidebar">${ROUTES.map((r) => `<a class="nav-link !py-1.5 whitespace-nowrap" href="#/${r.path}" data-route="${r.path}">${r.label}</a>`).join("")}</nav>
-    <main class="p-6 space-y-6 flex-1" id="page"></main>
-    <footer class="px-6 py-4 border-t border-outline-variant text-body-sm text-on-surface-variant flex flex-wrap justify-between gap-2" id="footer"></footer>
+    <nav class="md:hidden flex overflow-x-auto gap-1 px-3 py-2 bg-ink border-b border-paper/10">${ROUTES.map((r) => `<a class="nav-link !py-1.5 whitespace-nowrap" href="#/${r.path}" data-route="${r.path}">${r.label}</a>`).join("")}</nav>
+    <main class="px-6 lg:px-10 py-8 space-y-10 flex-1 w-full max-w-[1480px]" id="page"></main>
+    <footer class="px-6 lg:px-10 py-4 border-t border-paper/10 font-mono text-[10px] tracking-[0.2em] uppercase text-steel flex flex-wrap justify-between gap-2" id="footer"></footer>
   </div>`;
 
   document.getElementById("collapse-btn").addEventListener("click", () => {
@@ -80,35 +80,35 @@ function layout() {
 
 function renderShell() {
   const m = shell.meta;
-  document.getElementById("as-of").innerHTML = m ? `${icon("schedule", "icon-sm")}<span>Data as of <b class="text-on-surface">${fmtTs(m.as_of)}</b></span>` : "";
-  document.getElementById("sys-status").innerHTML = shell.status
-    ? `${icon("hub", "icon-sm text-primary")}<span class="font-semibold">${m ? m.rack_count : "–"} racks</span>${statusChip(shell.status)}`
-    : `<span class="text-on-surface-variant">Status loading…</span>`;
+  document.getElementById("crumb-src").textContent = m ? m.data_source : "—";
+  const st = shell.status;
+  const stCls = st === "critical" ? "text-crit border-crit/40 bg-crit/10" : st === "warning" ? "text-warn border-warn/40 bg-warn/10" : "text-electric border-electric/40 bg-electric/10";
+  document.getElementById("sys-status").innerHTML = st
+    ? `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border font-mono text-[10px] tracking-[0.18em] uppercase ${stCls}"><span class="w-1.5 h-1.5 rounded-full bg-current"></span>${st === "normal" ? "nominal" : st}</span>`
+    : "";
+  document.getElementById("as-of").textContent = m ? fmtTs(m.as_of).toUpperCase() : "";
   const n = shell.unread?.unread_count ?? 0;
-  document.getElementById("bell-dot").innerHTML = n ? `<span class="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 rounded-full bg-crit text-white text-[10px] leading-4 text-center">${n}</span>` : "";
+  document.getElementById("bell-dot").innerHTML = n ? `<span class="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-crit text-white text-[9px] font-bold leading-4 text-center">${n}</span>` : "";
   document.querySelectorAll("[data-badge]").forEach((el) => {
     const v = shell.badges[el.dataset.badge];
-    el.innerHTML = v ? `<span class="chip ${el.dataset.badge === "unread" ? "bg-crit text-white" : "bg-white/10 text-surface-bright"}">${v}</span>` : "";
+    el.innerHTML = v ? `<span class="inline-flex min-w-5 h-5 px-1 items-center justify-center rounded-sm bg-paper/10 text-paper font-mono text-[10px]">${v}</span>` : "";
   });
   const live = document.getElementById("live-btn");
   const connected = shell.stream === "connected";
   live.innerHTML = shell.paused
     ? `<span class="w-2 h-2 rounded-full bg-warn"></span>PAUSED${shell.pending ? ` · ${shell.pending} NEW` : ""}`
-    : `<span class="w-2 h-2 rounded-full ${connected ? "bg-primary-container live-dot" : "bg-warn"}"></span>${connected ? "LIVE" : "RECONNECTING"}`;
+    : `<span class="w-2 h-2 rounded-full ${connected ? "bg-electric live-dot" : "bg-warn"}"></span>${connected ? "LIVE" : "RECONNECTING"}`;
   live.title = shell.paused
     ? "Updates paused. Click to resume and apply newly ingested readings."
     : "Listening for newly ingested readings (Server-Sent Events). The dashboard only changes when real data arrives. Click to pause.";
   live.setAttribute("aria-pressed", String(!shell.paused));
   document.getElementById("side-kpi").innerHTML = shell.pue !== null
-    ? `<div class="font-mono-tg text-[10px] tracking-[0.25em] text-surface-variant">PARTIAL PUE</div>
-       <div class="text-headline-lg text-surface-bright mt-1">${num(shell.pue, 3)}</div>
-       <div class="text-body-sm text-surface-variant">(IT + cooling) ÷ IT at ${m ? fmtShort(m.as_of) : "latest"}</div>`
+    ? `<div class="font-mono text-[10px] tracking-[0.22em] text-steel">PARTIAL PUE</div>
+       <div class="text-[22px] font-bold mt-1">${num(shell.pue, 3)}</div>
+       <div class="text-[11px] text-steel">(IT + cooling) ÷ IT · ${m ? fmtShort(m.as_of) : "latest"}</div>`
     : "";
-  document.getElementById("side-meta").innerHTML = m
-    ? `<div>${icon("database", "icon-xs")} ${esc(m.data_source)}</div><div>${m.row_count} readings · ${m.timestamp_count} timestamps</div>`
-    : "";
-  document.getElementById("footer").innerHTML = `<span>THERMOGUARD · data source: ${esc(m?.data_source ?? "—")}${m ? ` · ${m.row_count} rows, sampling interval ${m.sampling_interval_hours ?? "n/a"} h` : ""}</span>
-    <span>Recommendation-only. This system does not connect to or control any cooling hardware.</span>`;
+  document.getElementById("footer").innerHTML = `<span>THERMOGUARD · Decision support only · no hardware control</span>
+    <span>Data: ${esc(m?.data_source ?? "—")}${m ? ` · ${m.row_count} readings · ${m.rack_count} racks` : ""}</span>`;
 }
 
 async function refreshShell() {
@@ -188,7 +188,6 @@ async function route() {
   closeRackDrawer(true);
   closeNotifications();
   document.querySelectorAll("[data-route]").forEach((a) => a.classList.toggle("active", a.dataset.route === r.path));
-  document.getElementById("crumb").textContent = r.label;
   document.title = `${r.label} · THERMOGUARD`;
   current?.page.destroy?.();
   destroyCharts();

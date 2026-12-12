@@ -1,8 +1,23 @@
 import { api } from "../api.js";
 import { lineChart, SERIES, THRESHOLD } from "../charts.js";
-import { esc, icon, num, temp, signed, fmtTs, fmtTime, pageHeader, riskChip } from "../ui.js";
+import { esc, icon, num, temp, signed, fmtTs, fmtTime, pageHeader, riskChip, heroStat, statStrip } from "../ui.js";
 
 const RISK_ORDER = { high: 0, elevated: 1, watch: 2, low: 3 };
+
+/** For each forecast horizon: the hottest rack's point forecast and how many racks land in each band. */
+function horizonPeaks(avail, warning, critical) {
+  const horizons = [...new Set(avail.flatMap((r) => r.forecasts.map((f) => f.horizon_hours)))].sort((a, b) => a - b);
+  return horizons.map((hours) => {
+    const pts = avail.map((r) => ({ rack_id: r.rack_id, ...r.forecasts.find((f) => f.horizon_hours === hours) })).filter((x) => Number.isFinite(x.predicted_c));
+    const peak = pts.length ? pts.reduce((a, b) => (b.predicted_c > a.predicted_c ? b : a)) : null;
+    return {
+      hours, peak,
+      crit: pts.filter((x) => x.predicted_c >= critical).length,
+      warn: pts.filter((x) => x.predicted_c >= warning && x.predicted_c < critical).length,
+      norm: pts.filter((x) => x.predicted_c < warning).length,
+    };
+  });
+}
 
 function rackCard(f, warning) {
   if (!f.available) {
@@ -35,12 +50,18 @@ async function render(el, ctx) {
 
   el.innerHTML = `
     ${pageHeader("AI Predictions", `Short-horizon temperature forecasts and thermal anomaly detection, as of ${fmtTs(p.as_of)}.`)}
-    <div class="card card-pad border-sky-200 bg-sky-50/40 text-body-md flex gap-3">${icon("info", "text-primary")}<div>
+    <div class="card card-pad !border-electric/30 !bg-cobalt/10 text-body-md flex gap-3">${icon("info", "text-primary")}<div>
       <b>Model: ${esc(p.model)}.</b> ${esc(p.note)} Horizons are +${p.horizons_intervals.map((h) => num(h * p.sampling_interval_hours, 0)).join(", +")} h (multiples of the ${num(p.sampling_interval_hours, 0)} h sampling interval). A rack needs at least ${p.min_points} readings.
     </div></div>
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      ${["high", "elevated", "watch", "low"].map((k) => `<div class="card p-4"><div class="kpi-label mb-2">${k} risk</div><div class="text-headline-lg">${counts[k]}</div><div class="muted-note">racks</div></div>`).join("")}
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+      ${horizonPeaks(avail, warning, critical).map((h) => heroStat({
+        label: `Next ${num(h.hours, 0)} hour${h.hours === 1 ? "" : "s"} · peak`,
+        value: h.peak === null ? "—" : num(h.peak.predicted_c, 1), unit: h.peak === null ? "" : "°C",
+        valueCls: h.peak === null ? "" : h.peak.predicted_c >= critical ? "text-crit" : h.peak.predicted_c >= warning ? "text-warn" : "",
+        sub: h.peak === null ? "No forecast available" : `${esc(h.peak.rack_id)} · ${h.crit} critical · ${h.warn} warning · ${h.norm} normal`,
+      })).join("")}
     </div>
+    ${statStrip(["high", "elevated", "watch", "low"].map((k) => ({ label: `${k} risk`, value: counts[k], unit: "racks", cls: k === "high" && counts[k] ? "text-crit" : k === "elevated" && counts[k] ? "text-warn" : "" })))}
     <div class="card card-pad">
       <div class="flex items-center justify-between flex-wrap gap-2 mb-2"><h3 class="card-title">Highest point forecast per rack</h3><span class="muted-note">Fleet avg utilization ${num(p.fleet_avg_utilization_pct, 1)}% · airflow ${num(p.fleet_avg_airflow_m_s, 2)} m/s</span></div>
       <div class="chart-box h-64"><canvas id="p-max" role="img" aria-label="Current and forecast temperature per rack"></canvas></div>

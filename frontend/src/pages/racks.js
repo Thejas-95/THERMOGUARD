@@ -77,8 +77,8 @@ function drawDetail(root, d, warning) {
   if (fcs.length) {
     series.push({ label: "Trend forecast", data: fcLine, color: SERIES.s3, dash: [5, 4] });
     if (fcs[0].upper_c !== undefined && fcs[0].upper_c !== null) {
-      series.push({ label: "_upper", data: [...Array(hist.length).fill(null), ...fcs.map((f) => f.upper_c)], color: "rgba(110,79,194,0)", points: false, order: 2 });
-      series.push({ label: "95% prediction interval", data: [...Array(hist.length).fill(null), ...fcs.map((f) => f.lower_c)], color: "rgba(110,79,194,0.35)", fillColor: "rgba(110,79,194,0.12)", fill: "-1", points: false, order: 2 });
+      series.push({ label: "_upper", data: [...Array(hist.length).fill(null), ...fcs.map((f) => f.upper_c)], color: "rgba(143,107,224,0)", points: false, order: 2 });
+      series.push({ label: "95% prediction interval", data: [...Array(hist.length).fill(null), ...fcs.map((f) => f.lower_c)], color: "rgba(143,107,224,0.35)", fillColor: "rgba(143,107,224,0.12)", fill: "-1", points: false, order: 2 });
     }
   }
   series.push({ label: `Warning ${warning} °C`, data: labels.map(() => warning), color: THRESHOLD.warning, dash: [6, 4], points: false });
@@ -97,7 +97,7 @@ function drawDetail(root, d, warning) {
 function rackCard(r, th, i) {
   const s = STATUS[r.status];
   return `<button type="button" data-card="${esc(r.rack_id)}" data-reveal style="animation-delay:${Math.min(i * 40, 500)}ms"
-      class="rack-card text-left card p-4 flex flex-col gap-3 ${r.status === "critical" ? "border-red-300 crit-pulse" : r.status === "warning" ? "border-amber-300" : ""}">
+      class="rack-card text-left card p-4 flex flex-col gap-3 ${r.status === "critical" ? "!border-crit/50 crit-pulse" : r.status === "warning" ? "!border-warn/30" : ""}">
     <div class="flex items-start justify-between gap-2 w-full">
       <div><div class="text-headline-md">${esc(r.rack_id)}</div>
         <div class="font-mono-tg text-[10px] tracking-[0.2em] uppercase text-on-surface-variant">${r.row ? `Row ${esc(r.row)} · ` : ""}${fmtShort(r.timestamp)}</div></div>
@@ -105,7 +105,7 @@ function rackCard(r, th, i) {
     </div>
     <div class="flex items-end justify-between w-full">
       <div class="text-[40px] leading-none font-semibold tracking-tight ${s.text}">${num(r.temperature_c, 1)}<span class="text-body-md text-on-surface-variant ml-1">°C</span></div>
-      ${sparkline(r.recent_temperatures_c || [], { color: r.status === "critical" ? THRESHOLD.critical : r.status === "warning" ? "#c2650a" : SERIES.s1 })}
+      ${sparkline(r.recent_temperatures_c || [], { color: r.status === "critical" ? THRESHOLD.critical : r.status === "warning" ? THRESHOLD.warning : SERIES.s1 })}
     </div>
     ${gauge(r.temperature_c, th, { labels: false })}
     <div class="grid grid-cols-3 gap-2 w-full pt-1">
@@ -134,7 +134,7 @@ async function render(el, ctx) {
   el.innerHTML = `
     ${pageHeader("Rack Intelligence", `Every rack, every reading from ${esc(list.data_source)}. Open a rack for its thermal condition, trend and recommendations.`)}
     <div class="flex flex-wrap gap-3 items-center justify-between">
-      <div class="inline-flex gap-1 p-1 border border-outline-variant rounded bg-white" role="tablist">
+      <div class="inline-flex gap-1 p-1 border border-paper/15 rounded bg-ink" role="tablist">
         ${tabs.map(([v, l]) => `<button class="tab ${state.status === v ? "tab-active" : ""} font-mono-tg !text-[11px] tracking-[0.15em] uppercase" data-status="${v}" role="tab" aria-selected="${state.status === v}">${l} <b>${counts[v]}</b></button>`).join("")}
       </div>
       <div class="flex flex-wrap gap-2 items-center">
@@ -143,7 +143,7 @@ async function render(el, ctx) {
           ${[["temp:desc", "Hottest first"], ["temp:asc", "Coolest first"], ["power:desc", "Highest power"], ["utilization:desc", "Highest utilization"], ["airflow:asc", "Lowest airflow"], ["status:desc", "Worst status"], ["id:asc", "Rack id"]]
             .map(([v, l]) => `<option value="${v}" ${`${state.sort}:${state.order}` === v ? "selected" : ""}>${l}</option>`).join("")}
         </select>
-        <div class="inline-flex border border-outline-variant rounded bg-white p-1 gap-1">
+        <div class="inline-flex border border-paper/15 rounded bg-ink p-1 gap-1">
           <button class="tab ${state.view === "cards" ? "tab-active" : ""}" data-view="cards" aria-label="Card view">${icon("grid_view", "icon-sm")}</button>
           <button class="tab ${state.view === "table" ? "tab-active" : ""}" data-view="table" aria-label="Table view">${icon("table_rows", "icon-sm")}</button>
         </div>

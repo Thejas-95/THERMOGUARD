@@ -35,7 +35,7 @@ export function sparkline(values, { w = 96, h = 32, color = SERIES.s1 } = {}) {
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">
     <path d="${d} L${last[0].toFixed(1)},${h} L2,${h} Z" fill="${color}" opacity="0.08"/>
     <path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3" fill="${color}" stroke="#fff" stroke-width="1.5"/></svg>`;
+    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3" fill="${color}" stroke="#0C0E14" stroke-width="1.5"/></svg>`;
 }
 
 /** Detail body shared by the drawer and the heatmap's inline panel. */
@@ -130,7 +130,7 @@ export async function openRackDrawer(rackId, { onChange } = {}) {
       };
       const th = meta.thresholds;
       panel.innerHTML = `
-        <div class="sticky top-0 bg-white/95 backdrop-blur border-b border-outline-variant px-6 py-4 flex items-start justify-between z-10">
+        <div class="sticky top-0 bg-carbon/95 backdrop-blur border-b border-outline-variant px-6 py-4 flex items-start justify-between z-10">
           <div>
             <div class="font-mono-tg text-[10px] tracking-[0.25em] uppercase text-on-surface-variant">${d.row ? `Row ${esc(d.row)} · ` : ""}${d.zone ? `Zone ${esc(d.zone)} · ` : ""}Reading ${fmtShort(d.latest.timestamp)}</div>
             <h2 class="text-headline-xl mt-1">${esc(d.rack_id)}</h2>

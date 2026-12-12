@@ -105,41 +105,64 @@ export function nullable(value, formatted, reason) {
   return formatted;
 }
 
-export function kpiCard({ label, iconName, iconCls = "text-primary", value, valueCls = "", sub = "", title = "" }) {
-  return `<div class="card p-4 flex flex-col justify-between gap-3 transition-shadow hover:shadow-md" data-reveal ${title ? `title="${esc(title)}"` : ""}>
-    <div class="flex items-center justify-between"><span class="font-mono-tg text-[10px] tracking-[0.22em] uppercase text-on-surface-variant">${esc(label)}</span>${icon(iconName, iconCls)}</div>
-    <div><div class="text-[30px] leading-tight font-semibold tracking-tight ${valueCls}">${value}</div><div class="text-body-sm text-on-surface-variant mt-1 flex items-center gap-1">${sub}</div></div>
+export function kpiCard({ label, iconName, iconCls = "text-electric", value, valueCls = "", sub = "", title = "" }) {
+  return `<div class="card p-4 flex flex-col justify-between gap-3 transition-colors hover:border-paper/20" data-reveal ${title ? `title="${esc(title)}"` : ""}>
+    <div class="flex items-center justify-between"><span class="kpi-label">${esc(label)}</span>${icon(iconName, `icon-sm ${iconCls}`)}</div>
+    <div><div class="text-[30px] leading-tight font-bold tracking-tight ${valueCls}">${value}</div><div class="text-body-sm text-steel mt-1 flex items-center gap-1 flex-wrap">${sub}</div></div>
   </div>`;
 }
 
-// Two-line display headline (second line in blue), as on the reference site.
+/** Oversized hero figure with hairline rule above (reference "hero stat"). */
+export function heroStat({ label, value, unit = "", sub = "", valueCls = "", title = "" }) {
+  return `<div class="border-t border-paper/15 pt-4" data-reveal ${title ? `title="${esc(title)}"` : ""}>
+    <div class="kpi-label">${esc(label)}</div>
+    <div class="mt-2 flex items-start gap-1.5"><span class="text-[clamp(3rem,6.2vw,5.6rem)] leading-[0.95] font-bold tracking-[-0.04em] ${valueCls}">${value}</span>${unit ? `<span class="text-[15px] text-steel mt-2">${unit}</span>` : ""}</div>
+    <div class="text-body-md text-steel mt-2">${sub}</div>
+  </div>`;
+}
+
+/** Compact divided strip of figures. items: [{label, value, unit?, cls?, title?}] */
+export function statStrip(items) {
+  const cols = { 3: "lg:grid-cols-3", 4: "lg:grid-cols-4", 5: "lg:grid-cols-5", 6: "lg:grid-cols-6" }[items.length] || "lg:grid-cols-4";
+  return `<div class="grid grid-cols-2 sm:grid-cols-3 ${cols} border border-paper/10 rounded divide-x divide-y lg:divide-y-0 divide-paper/10 bg-graphite/40" data-reveal>
+    ${items.map((i) => `<div class="px-4 py-3" ${i.title ? `title="${esc(i.title)}"` : ""}><div class="kpi-label">${esc(i.label)}</div>
+      <div class="mt-1 text-[22px] font-bold ${i.cls || ""}">${i.value}${i.unit ? `<span class="text-[11px] text-steel font-normal ml-1">${i.unit}</span>` : ""}</div></div>`).join("")}
+  </div>`;
+}
+
+/** Panel header row: mono uppercase title on the left, optional action on the right. */
+export function panelHead(title, right = "") {
+  return `<div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-paper/10"><h3 class="card-title">${title}</h3><div class="flex items-center gap-2">${right}</div></div>`;
+}
+
+// Two-line display headline (second line in electric blue), as on the reference site.
 const HEADLINES = {
-  "Data Centre Overview": ["Thermal intelligence.", "From real readings only."],
-  "Rack Intelligence": ["Every rack.", "Every reading."],
-  "Thermal Heatmap": ["The floor,", "reading by reading."],
-  "AI Predictions": ["Where temperatures head.", "With honest uncertainty."],
-  "Cooling Optimization": ["Cooling intelligence.", "Guardrails first."],
-  "Energy Analytics": ["Energy, measured.", "IT and cooling power."],
-  "Alerts & Events": ["Alerts & events.", "Derived from thresholds."],
-  "Ask THERMOGUARD": ["Ask THERMOGUARD.", "Grounded in the data."],
+  "Data Centre Overview": ["Cooling intelligence.", "Without compromising safety."],
+  "Rack Intelligence": ["Every rack.", "Every degree."],
+  "Thermal Heatmap": ["The floor,", "in heat."],
+  "AI Predictions": ["See the heat", "before it arrives."],
+  "Cooling Optimization": ["Less energy.", "Never less margin."],
+  "Energy Analytics": ["Measured.", "Then integrated."],
+  "Alerts & Events": ["Every crossing.", "On the record."],
+  "Ask THERMOGUARD": ["Ask the data.", "Grounded answers only."],
 };
 
-export function pageHeader(title, subtitle, actions = "") {
+export function pageHeader(title, subtitle, actions = "", crumb = "") {
   const lines = HEADLINES[title] || [title, ""];
-  return `<div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-2">
-    <div class="space-y-3 max-w-4xl">
-      <div class="font-mono-tg text-[11px] tracking-[0.25em] uppercase text-on-surface-variant">Data centre operations / ${esc(title)}</div>
-      <h2 class="font-extrabold uppercase leading-[0.98] tracking-[-0.035em] text-[clamp(1.9rem,3.8vw,3.4rem)]" aria-label="${esc(title)}">
-        <span class="block text-on-surface" data-line>${esc(lines[0])}</span>${lines[1] ? `<span class="block text-primary-container" data-line>${esc(lines[1])}</span>` : ""}
+  return `<div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+    <div class="space-y-5 max-w-5xl">
+      <div class="flex items-center gap-2 font-mono text-[11px] tracking-[0.25em] uppercase text-steel"><span class="mark-sq"></span>${esc(title)}${crumb ? ` / ${crumb}` : ""}</div>
+      <h2 class="font-extrabold uppercase leading-[0.94] tracking-[-0.035em] text-[clamp(2.4rem,5.6vw,5.25rem)]" aria-label="${esc(title)}">
+        <span class="block text-paper" data-line>${esc(lines[0])}</span>${lines[1] ? `<span class="block text-electric" data-line>${esc(lines[1])}</span>` : ""}
       </h2>
-      <p class="text-body-lg text-on-surface-variant">${subtitle}</p>
+      <p class="text-[15px] leading-relaxed text-steel max-w-2xl">${subtitle}</p>
     </div>
     <div class="flex items-center gap-2 flex-wrap">${actions}</div>
   </div>`;
 }
 
 export function rangeTabs(current, name = "range") {
-  return `<div class="inline-flex gap-1 p-1 border border-outline-variant rounded bg-surface" role="tablist">
+  return `<div class="inline-flex gap-1 p-1 border border-paper/10 rounded bg-ink" role="tablist">
     ${["1h", "6h", "24h", "7d"].map((r) => `<button class="tab ${r === current ? "tab-active" : ""}" data-${name}="${r}" role="tab" aria-selected="${r === current}">${r}</button>`).join("")}
   </div>`;
 }
@@ -165,10 +188,10 @@ export function toast(message, kind = "info") {
     el = document.createElement("div");
     el.id = "toast";
     el.setAttribute("role", "status");
-    el.className = "fixed bottom-6 right-6 z-50 max-w-sm px-4 py-3 rounded-lg shadow-lg text-body-md text-white transition-opacity";
+    el.className = "fixed bottom-6 right-6 z-[90] max-w-sm px-4 py-3 rounded border border-paper/15 shadow-2xl text-body-md text-white transition-opacity";
     document.body.appendChild(el);
   }
-  el.style.background = kind === "error" ? "#D94B45" : "#17212B";
+  el.style.background = kind === "error" ? "#7A1C17" : "#0B0D13";
   el.textContent = message;
   el.style.opacity = "1";
   clearTimeout(toastTimer);

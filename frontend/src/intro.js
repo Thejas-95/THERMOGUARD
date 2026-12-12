@@ -16,25 +16,25 @@ export function playIntro() {
     const overlay = document.createElement("div");
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-label", "THERMOGUARD introduction");
-    overlay.className = "fixed inset-0 z-[100] bg-[#f8f9fb] overflow-hidden select-none";
+    overlay.className = "fixed inset-0 z-[100] bg-ink text-paper overflow-hidden select-none";
     overlay.innerHTML = `
-      <div class="tech-grid absolute inset-0"></div>
-      <div class="absolute inset-x-0 top-0 h-px bg-[#2878b5] shadow-[0_0_14px_2px_rgba(40,120,181,0.55)]" style="animation: scan-down 1.35s cubic-bezier(0.4,0,0.2,1) forwards"></div>
-      <div class="absolute inset-x-5 top-5 flex items-center justify-between font-mono-tg text-[11px] tracking-[0.25em] text-[#687684]">
-        <span>TG / ${location.host.toUpperCase() || "LOCAL"} / DATA-DRIVEN</span>
-        <button type="button" data-skip class="inline-flex items-center gap-2 px-2 py-1 rounded hover:bg-[#e6e8ea] text-[#404750]">SKIP INTRO →</button>
+      <div class="tech-grid absolute inset-0" style="animation: fade-in 1.4s ease both"></div>
+      <div class="absolute inset-x-0 top-0 h-px bg-electric shadow-[0_0_16px_2px_rgba(52,120,255,0.75)]" style="animation: scan-down 1.35s cubic-bezier(0.4,0,0.2,1) forwards"></div>
+      <div class="absolute inset-x-5 top-5 flex items-center justify-between font-mono text-[11px] tracking-[0.25em] text-steel">
+        <span>TG / DC THERMAL / v1</span>
+        <button type="button" data-skip class="inline-flex items-center gap-2 px-2 py-1 rounded hover:bg-paper/10 text-paper">SKIP INTRO →</button>
       </div>
       <div class="relative h-full flex flex-col items-center justify-center gap-8 px-6 text-center">
         <h1 class="flex overflow-hidden pb-1 font-extrabold leading-[0.95] tracking-[-0.045em] text-[clamp(2.6rem,11vw,9.5rem)]">
-          ${[...word].map((ch, i) => `<span class="inline-block ${i < 6 ? "text-[#17212B]" : "text-[#2878b5]"}" style="opacity:0;animation: letter-rise 0.75s cubic-bezier(0.4,0,0.2,1) ${i * 45}ms forwards">${ch}</span>`).join("")}
+          ${[...word].map((ch, i) => `<span class="inline-block ${i < 6 ? "text-paper" : "text-electric"}" style="opacity:0;animation: letter-rise 0.75s cubic-bezier(0.4,0,0.2,1) ${i * 45}ms forwards">${ch}</span>`).join("")}
         </h1>
-        <p data-tag class="font-mono-tg text-[11px] sm:text-sm tracking-[0.45em] text-[#687684] opacity-0 translate-y-2 transition-all duration-700">DATA CENTRE THERMAL INTELLIGENCE</p>
+        <p data-tag class="font-mono text-[11px] sm:text-sm tracking-[0.45em] text-steel opacity-0 translate-y-2 transition-all duration-700">INTELLIGENT DATA CENTRE COOLING</p>
         <div data-progress class="flex w-72 flex-col gap-2 opacity-0 transition-opacity duration-500">
-          <div class="flex justify-between font-mono-tg text-[10px] tracking-[0.25em] text-[#687684]"><span data-label>CONNECTING TO API</span><span data-count>0/4</span></div>
-          <div class="h-px w-full bg-[#17212B]/10"><div data-bar class="h-full origin-left bg-[#2878b5] transition-transform duration-500" style="transform:scaleX(0)"></div></div>
-          <div data-detail class="font-mono-tg text-[10px] tracking-[0.15em] text-[#687684] min-h-[14px]"></div>
+          <div class="flex justify-between font-mono text-[10px] tracking-[0.25em] text-steel"><span data-label>CONNECTING TO API</span><span data-count>0/4</span></div>
+          <div class="h-px w-full bg-paper/10"><div data-bar class="h-full origin-left bg-electric transition-transform duration-500" style="transform:scaleX(0)"></div></div>
+          <div data-detail class="font-mono text-[10px] tracking-[0.15em] text-steel min-h-[14px]"></div>
         </div>
-        <button type="button" data-enter class="group inline-flex items-center gap-4 rounded bg-[#005f97] px-8 py-4 text-sm font-bold tracking-[0.2em] text-white opacity-0 translate-y-3 pointer-events-none transition-all duration-500 hover:bg-[#2878b5]">
+        <button type="button" data-enter class="group inline-flex items-center gap-4 rounded bg-cobalt px-8 py-4 text-sm font-bold tracking-[0.2em] text-white opacity-0 translate-y-3 pointer-events-none transition-all duration-500 hover:bg-electric">
           ENTER CONTROL ROOM <span class="transition-transform duration-300 group-hover:translate-x-1">→</span>
         </button>
       </div>`;
@@ -98,7 +98,7 @@ export function playIntro() {
       } catch (e) {
         clearTimeout(slowTimer);
         $("[data-label]").textContent = "API UNREACHABLE";
-        $("[data-label]").classList.add("text-[#D94B45]");
+        $("[data-label]").classList.add("text-crit");
         $("[data-detail]").textContent = API_BASE;
       }
       later(() => {

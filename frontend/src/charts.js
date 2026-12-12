@@ -7,14 +7,55 @@ import {
 
 Chart.register(LineController, BarController, LineElement, BarElement, PointElement, LinearScale, CategoryScale, Filler, Tooltip, Legend);
 
-export const SERIES = { s1: "#2878b5", s2: "#c2650a", s3: "#6e4fc2" };
-export const THRESHOLD = { warning: "#D99A26", critical: "#D94B45" };
-const TEXT = "#404750";
-const GRID = "#eceef0";
+// Validated (dataviz validator, dark mode, surface #0C0E14): lightness band, chroma, CVD, normal-vision, contrast all PASS.
+export const SERIES = { s1: "#3478FF", s2: "#C87A1E", s3: "#8F6BE0" };
+export const THRESHOLD = { warning: "#F5A524", critical: "#FF3B30" };
+const TEXT = "#A8B0C0";
+const GRID = "rgba(255,255,255,0.06)";
+const AXIS = "rgba(255,255,255,0.12)";
+const MONO = '"JetBrains Mono", ui-monospace, monospace';
 
-Chart.defaults.font.family = "Inter, system-ui, sans-serif";
+Chart.defaults.font.family = "Manrope, system-ui, sans-serif";
 Chart.defaults.font.size = 12;
 Chart.defaults.color = TEXT;
+Chart.defaults.borderColor = GRID;
+
+/** Vertical gradient fill under a line (reference-style area). */
+export function areaFill(hex, top = 0.32) {
+  if (typeof hex !== "string" || !hex.startsWith("#")) return hex;
+  return (ctx) => {
+    const { chart } = ctx;
+    const area = chart.chartArea;
+    if (!area) return "transparent";
+    const g = chart.ctx.createLinearGradient(0, area.top, 0, area.bottom);
+    const n = parseInt(hex.slice(1), 16);
+    const rgb = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+    g.addColorStop(0, `rgba(${rgb},${top})`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
+    return g;
+  };
+}
+
+// Right-aligned mono labels on threshold lines (datasets carrying `tag`).
+const thresholdTags = {
+  id: "tgThresholdTags",
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx;
+    chart.data.datasets.forEach((ds, i) => {
+      if (!ds.tag || !chart.isDatasetVisible(i)) return;
+      const meta = chart.getDatasetMeta(i);
+      const last = meta.data[meta.data.length - 1];
+      if (!last) return;
+      ctx.save();
+      ctx.font = `500 9px ${MONO}`;
+      ctx.fillStyle = ds.borderColor;
+      ctx.textAlign = "right";
+      ctx.fillText(ds.tag.toUpperCase(), chart.chartArea.right - 2, last.y - 5);
+      ctx.restore();
+    });
+  },
+};
+Chart.register(thresholdTags);
 
 // Vertical crosshair at the hovered index (as on the reference site's charts).
 const crosshair = {
@@ -30,7 +71,7 @@ const crosshair = {
     ctx.moveTo(x, top);
     ctx.lineTo(x, bottom);
     ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(23,33,43,0.35)";
+    ctx.strokeStyle = "rgba(255,255,255,0.35)";
     ctx.setLineDash([3, 3]);
     ctx.stroke();
     ctx.restore();
@@ -58,7 +99,7 @@ function baseOptions({ yTitle, yUnit = "", legend = true, suggestedMin, suggeste
         position: "top",
         align: "end",
         labels: {
-          usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 14,
+          usePointStyle: true, boxWidth: 8, boxHeight: 8, padding: 14, font: { family: MONO, size: 10 },
           filter: (item) => !item.text.startsWith("_"),
           // Swatch takes the series' line colour, never its translucent area fill.
           generateLabels: (chart) => Chart.defaults.plugins.legend.labels.generateLabels(chart).map((l) => {
@@ -68,7 +109,7 @@ function baseOptions({ yTitle, yUnit = "", legend = true, suggestedMin, suggeste
         },
       },
       tooltip: {
-        backgroundColor: "#17212B",
+        backgroundColor: "#0B0D13", borderColor: "rgba(255,255,255,0.12)", borderWidth: 1, titleFont: { family: MONO, size: 11 }, bodyFont: { family: "Manrope", size: 12 },
         padding: 10,
         filter: (item) => !item.dataset.label.startsWith("_") && item.raw !== null,
         callbacks: {
@@ -80,13 +121,14 @@ function baseOptions({ yTitle, yUnit = "", legend = true, suggestedMin, suggeste
       },
     },
     scales: {
-      x: { grid: { display: false }, border: { color: "#c0c7d1" }, ticks: { maxRotation: 0, autoSkipPadding: 12 } },
+      x: { grid: { display: false }, border: { color: AXIS }, ticks: { maxRotation: 0, autoSkipPadding: 12, font: { family: MONO, size: 10 } } },
       y: {
         beginAtZero,
         suggestedMin,
         suggestedMax,
         grid: { color: GRID },
         border: { display: false },
+        ticks: { font: { family: MONO, size: 10 } },
         title: { display: !!yTitle, text: yTitle, color: TEXT },
       },
     },
@@ -103,13 +145,14 @@ export function lineChart(canvas, { labels, series, yTitle, yUnit, suggestedMin,
         label: s.label,
         data: s.data,
         borderColor: s.color,
-        backgroundColor: s.fillColor || s.color,
+        backgroundColor: s.fillColor || (s.fill ? areaFill(s.color) : s.color),
         pointBackgroundColor: s.color,
+        tag: s.tag,
         borderWidth: s.dash ? 1.5 : 2,
         borderDash: s.dash || [],
         pointRadius: s.points === false ? 0 : 4,
         pointHoverRadius: s.points === false ? 0 : 6,
-        pointBorderColor: "#ffffff",
+        pointBorderColor: "#0C0E14",
         pointBorderWidth: 2,
         showLine: s.line !== false,
         fill: s.fill ?? false,
@@ -132,7 +175,7 @@ export function barChart(canvas, { labels, series, yTitle, yUnit, horizontal = f
     opts.indexAxis = "y";
     opts.scales = {
       x: { beginAtZero, grid: { color: GRID }, border: { display: false }, title: { display: !!yTitle, text: yTitle, color: TEXT } },
-      y: { grid: { display: false }, border: { color: "#c0c7d1" } },
+      y: { grid: { display: false }, border: { color: AXIS } },
     };
     opts.plugins.tooltip.callbacks.label = (ctx) => ` ${ctx.dataset.label}: ${ctx.parsed.x.toLocaleString("en-GB", { maximumFractionDigits: 4 })}${yUnit || ""}`;
   }
@@ -144,9 +187,9 @@ export function barChart(canvas, { labels, series, yTitle, yUnit, horizontal = f
         label: s.label,
         data: s.data,
         backgroundColor: s.colors || s.color,
-        borderRadius: 4,
+        borderRadius: 2,
         borderSkipped: "start",
-        borderColor: "#ffffff",
+        borderColor: "#0C0E14",
         borderWidth: { top: 0, right: 2, bottom: 0, left: 2 },
         maxBarThickness: 36,
         categoryPercentage: 0.7,

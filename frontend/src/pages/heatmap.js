@@ -10,12 +10,14 @@ let panelChart = null;
 /** Continuous thermal scale anchored on the configured thresholds (blue → grey → amber → red). */
 function scaleStops(th) {
   const { min, max } = gaugeRange(th);
+  const mid = (th.cool_below_c + th.warning_c) / 2;
   return [
-    [min, [47, 111, 176]],
-    [(th.cool_below_c + th.warning_c) / 2, [201, 211, 220]],
-    [th.warning_c, [233, 162, 59]],
-    [th.critical_c, [217, 75, 69]],
-    [max, [158, 31, 26]],
+    [min, [22, 48, 120]],
+    [mid, [40, 78, 170]],
+    [(mid + th.warning_c) / 2, [112, 92, 56]],
+    [th.warning_c, [236, 150, 40]],
+    [th.critical_c, [255, 64, 48]],
+    [max, [170, 28, 22]],
   ];
 }
 function tempColor(t, th) {
@@ -31,7 +33,7 @@ function tempColor(t, th) {
   return stops[stops.length - 1][1];
 }
 const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
-const textOn = (c) => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255 > 0.6 ? "#17212B" : "#ffffff";
+const textOn = (c) => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255 > 0.6 ? "#050609" : "#ffffff";
 
 function legend(th, cells) {
   const { min, max } = gaugeRange(th);
@@ -52,7 +54,7 @@ function legend(th, cells) {
 function cell(c, th, selected, i) {
   const col = tempColor(c.temperature_c, th);
   const fg = textOn(col);
-  return `<button type="button" data-cell="${esc(c.rack_id)}" class="relative rounded-lg p-3 text-left min-h-[118px] flex flex-col justify-between transition-all duration-500 hover:-translate-y-0.5 hover:shadow-lg ${selected ? "ring-2 ring-offset-2 ring-[#17212B]" : ""} ${c.status === "critical" ? "crit-pulse" : ""}"
+  return `<button type="button" data-cell="${esc(c.rack_id)}" class="relative rounded-lg p-3 text-left min-h-[118px] flex flex-col justify-between transition-all duration-500 hover:-translate-y-0.5 hover:shadow-lg ${selected ? "ring-2 ring-offset-2 ring-paper ring-offset-ink" : ""} ${c.status === "critical" ? "crit-pulse" : ""}"
       style="background:${rgb(col)};color:${fg};animation-delay:${i * 30}ms"
       title="${esc(c.rack_id)}: ${temp(c.temperature_c)} · ${watts(c.power_consumption_w)} · ${ms(c.airflow_m_s)} · ${pct(c.server_utilization_pct)} · cooling ${watts(c.cooling_power_w)}">
     <div class="flex justify-between items-center font-mono-tg text-[11px] tracking-[0.15em]">${esc(c.rack_id)}${c.is_anomaly ? `<span title="Residual ${signed(c.residual_c, 2, " °C")} above model">${icon("troubleshoot", "icon-xs")}</span>` : c.status !== "normal" ? `<span class="w-1.5 h-1.5 rounded-full" style="background:${fg}"></span>` : ""}</div>
@@ -156,7 +158,7 @@ async function render(el, ctx) {
   });
   el.querySelectorAll("[data-cell]").forEach((b) => b.addEventListener("click", () => {
     state.selected = b.dataset.cell;
-    el.querySelectorAll("[data-cell]").forEach((x) => x.classList.toggle("ring-2", x.dataset.cell === state.selected));
+    el.querySelectorAll("[data-cell]").forEach((x) => ["ring-2", "ring-offset-2", "ring-paper", "ring-offset-ink"].forEach((k) => x.classList.toggle(k, x.dataset.cell === state.selected)));
     renderPanel(el, ctx, th, state.selected);
     el.querySelector("#rack-panel").scrollIntoView({ behavior: "smooth", block: "start" });
   }));
