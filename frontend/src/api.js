@@ -13,14 +13,26 @@ export class ApiError extends Error {
 // Replay: when set, every request asks the API for the data as it stood at that real reading.
 const REPLAY_HEADER = "X-Replay-At";
 let replayAt = null;
+let onUnauthorized = null;
 export function setReplayAt(iso) {
   replayAt = iso || null;
 }
 export function getReplayAt() {
   return replayAt;
 }
+export function setUnauthorizedHandler(fn) {
+  onUnauthorized = fn;
+}
 
-async function request(method, path, { params, body, replay = true, timeoutMs } = {}) {
+function readAuthToken() {
+  try {
+    return JSON.parse(localStorage.getItem("tg-auth-session") || "null")?.token || null;
+  } catch {
+    return null;
+  }
+}
+
+async function request(method, path, { params, body, replay = true, auth = true, timeoutMs } = {}) {
   const url = new URL(API_BASE + path);
   if (params) {
     for (const [k, v] of Object.entries(params)) {
@@ -30,6 +42,10 @@ async function request(method, path, { params, body, replay = true, timeoutMs } 
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (replay && replayAt) headers[REPLAY_HEADER] = replayAt;
+  if (auth) {
+    const token = readAuthToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
   const controller = timeoutMs ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   let res;
@@ -48,6 +64,7 @@ async function request(method, path, { params, body, replay = true, timeoutMs } 
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
+    if (res.status === 401 && path !== "/auth/login") onUnauthorized?.();
     const detail = data && data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : res.statusText;
     throw new ApiError(detail, res.status, data);
   }
@@ -76,7 +93,8 @@ export const api = {
   airflowLoop: (rack_id) => request("GET", "/airflow-loop", { params: { rack_id } }),
   settings: () => request("GET", "/settings", { replay: false, timeoutMs: 8000 }),
   saveSettings: (body) => request("POST", "/settings", { body, replay: false, timeoutMs: 8000 }),
-  login: (email, password) => request("POST", "/auth/login", { body: { email, password }, replay: false, timeoutMs: 8000 }),
+  me: () => request("GET", "/auth/me", { replay: false, timeoutMs: 8000 }),
+  login: (email, password) => request("POST", "/auth/login", { body: { email, password }, replay: false, auth: false, timeoutMs: 8000 }),
 };
 
 /** Subscribe to SSE; `onIngest` fires only when the backend ingests new real data. */

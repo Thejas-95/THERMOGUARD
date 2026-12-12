@@ -17,6 +17,7 @@ from ..config import DISCLAIMER
 from ..data_store import DataStore
 from ..models import OptimizationSummary, RecommendationsResponse, RecommendationStatusResponse
 from ..optimizer import guardrail_list
+from ..security import require_operator
 
 router = APIRouter(tags=["optimization"])
 
@@ -50,13 +51,21 @@ def _set_status(rec_id: str, status: str, store: DataStore) -> RecommendationSta
 
 @router.post("/recommendations/{rec_id}/acknowledge", response_model=RecommendationStatusResponse,
              summary="Mark a recommendation acknowledged (status change only)")
-def acknowledge(rec_id: str, store: DataStore = Depends(svc.get_store)) -> RecommendationStatusResponse:
+def acknowledge(
+    rec_id: str,
+    store: DataStore = Depends(svc.get_store),
+    _operator: dict = Depends(require_operator),
+) -> RecommendationStatusResponse:
     return _set_status(rec_id, "acknowledged", store)
 
 
 @router.post("/recommendations/{rec_id}/dismiss", response_model=RecommendationStatusResponse,
              summary="Mark a recommendation dismissed (status change only)")
-def dismiss(rec_id: str, store: DataStore = Depends(svc.get_store)) -> RecommendationStatusResponse:
+def dismiss(
+    rec_id: str,
+    store: DataStore = Depends(svc.get_store),
+    _operator: dict = Depends(require_operator),
+) -> RecommendationStatusResponse:
     return _set_status(rec_id, "dismissed", store)
 
 

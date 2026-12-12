@@ -11,9 +11,10 @@ import asyncio
 import logging
 import sqlite3
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, TypeVar
 
 import numpy as np
 import pandas as pd
@@ -21,8 +22,12 @@ import pandas as pd
 from .config import NUMERIC_COLUMNS, OPTIONAL_NUMERIC_COLUMNS, REQUIRED_COLUMNS, AppConfig, Settings
 from .ingest import read_csv_bytes, validate_frame
 
+if TYPE_CHECKING:
+    from .supabase_client import SupabaseStore
+
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
+_REMOTE_CACHE_TTL_S = 10.0
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS readings (
@@ -65,14 +70,17 @@ def _utcnow() -> str:
 class DataStore:
     """Holds the telemetry DataFrame and the SQLite connection."""
 
-    def __init__(self, settings: Settings, config: AppConfig) -> None:
+    def __init__(self, settings: Settings, config: AppConfig, supabase: SupabaseStore | None = None) -> None:
         self.settings = settings
         self.config = config
+        self.supabase = supabase
         self._lock = threading.RLock()
         self._df: pd.DataFrame = pd.DataFrame(columns=REQUIRED_COLUMNS)
         self._version = 0
         self._cache: dict[str, Any] = {}
         self._cache_version = -1
+        self._remote_decisions: tuple[float, dict[str, str]] | None = None
+        self._remote_read_alerts: tuple[float, set[str]] | None = None
         self._subscribers: list[tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = []
         self.load_errors: list[dict[str, Any]] = []
         self.ingested_row_count = 0
@@ -279,11 +287,47 @@ class DataStore:
             except RuntimeError:  # loop closed
                 self.unsubscribe(queue)
 
-    # ------------------------------------------------------------------ UI state (SQLite)
-    def recommendation_statuses(self) -> dict[str, tuple[str, str]]:
+    # ------------------------------------------------------------------ UI state (SQLite + optional Supabase)
+    def _fetch_remote_decisions(self) -> dict[str, str] | None:
+        if not (self.supabase and self.supabase.configured):
+            return None
+        now = time.monotonic()
+        with self._lock:
+            cached = self._remote_decisions
+        if cached and cached[0] > now:
+            return cached[1]
+        remote = self.supabase.get_decisions()
+        if remote is not None:
+            with self._lock:
+                self._remote_decisions = (now + _REMOTE_CACHE_TTL_S, remote)
+        return remote
+
+    def _fetch_remote_read_alerts(self) -> set[str] | None:
+        if not (self.supabase and self.supabase.configured):
+            return None
+        now = time.monotonic()
+        with self._lock:
+            cached = self._remote_read_alerts
+        if cached and cached[0] > now:
+            return cached[1]
+        remote = self.supabase.get_read_alerts()
+        if remote is not None:
+            remote_set = set(remote)
+            with self._lock:
+                self._remote_read_alerts = (now + _REMOTE_CACHE_TTL_S, remote_set)
+            return remote_set
+        return None
+
+    def recommendation_statuses(self) -> dict[str, tuple[str, str | None]]:
         with self._lock:
             rows = self._db.execute("SELECT id, status, changed_at_utc FROM recommendation_status").fetchall()
-        return {r[0]: (r[1], r[2]) for r in rows}
+        merged: dict[str, tuple[str, str | None]] = {r[0]: (r[1], r[2]) for r in rows}
+        remote = self._fetch_remote_decisions()
+        if remote is not None:
+            for rec_id, decision in remote.items():
+                local = merged.get(rec_id)
+                merged[rec_id] = (decision, local[1] if local and local[0] == decision else None)
+        return merged
 
     def set_recommendation_status(self, rec_id: str, status: str) -> None:
         with self._lock:
@@ -293,17 +337,35 @@ class DataStore:
                 (rec_id, status, _utcnow()),
             )
             self._db.commit()
+            if self._remote_decisions is not None:
+                updated = dict(self._remote_decisions[1])
+                updated[rec_id] = status
+                self._remote_decisions = (time.monotonic() + _REMOTE_CACHE_TTL_S, updated)
+        if self.supabase and self.supabase.configured:
+            self.supabase.set_decision(rec_id, status)
 
     def read_alert_ids(self) -> set[str]:
         with self._lock:
-            return {r[0] for r in self._db.execute("SELECT id FROM alert_read").fetchall()}
+            local = {r[0] for r in self._db.execute("SELECT id FROM alert_read").fetchall()}
+        remote = self._fetch_remote_read_alerts()
+        return local | remote if remote is not None else local
 
     def mark_alerts_read(self, ids: list[str]) -> int:
+        unique = list(dict.fromkeys(ids))
+        if not unique:
+            return 0
+        already = self.read_alert_ids()
+        new_count = sum(1 for i in unique if i not in already)
         now = _utcnow()
         with self._lock:
-            cur = self._db.executemany("INSERT OR IGNORE INTO alert_read VALUES (?,?)", [(i, now) for i in ids])
+            self._db.executemany("INSERT OR IGNORE INTO alert_read VALUES (?,?)", [(i, now) for i in unique])
             self._db.commit()
-            return cur.rowcount if cur.rowcount is not None else 0
+            if self._remote_read_alerts is not None:
+                updated = set(self._remote_read_alerts[1]) | set(unique)
+                self._remote_read_alerts = (time.monotonic() + _REMOTE_CACHE_TTL_S, updated)
+        if self.supabase and self.supabase.configured:
+            self.supabase.mark_alerts_read(unique)
+        return new_count
 
     def get_ui_setting(self, key: str) -> str | None:
         with self._lock:

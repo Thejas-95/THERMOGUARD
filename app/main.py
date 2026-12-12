@@ -15,6 +15,7 @@ from .data_store import DataStore
 from .ingest import DataFileWatcher, FolderWatcher
 from .llm import GeminiKeyPool, RequestLimiter
 from .routers import airflow, alerts, assistant, auth, energy, heatmap, ingest, meta, optimization, overview, predictions, racks, settings as settings_router, stream
+from .security import init_auth_state
 from .supabase_client import SupabaseStore
 
 API_PREFIX = "/api/v1"
@@ -24,12 +25,16 @@ def create_app(
     settings: Settings | None = None,
     gemini: GeminiKeyPool | None = None,
     supabase: SupabaseStore | None = None,
+    *,
+    auth_secret: str | None = None,
+    local_operators: dict | None = None,
 ) -> FastAPI:
     """Build the FastAPI app. The store is loaded immediately so tests can use it without a server."""
     settings = settings or Settings.from_env()
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = AppConfig.load(settings.config_file, settings.topology_file)
-    store = DataStore(settings, config)
+    sb = supabase if supabase is not None else SupabaseStore.from_env()
+    store = DataStore(settings, config, supabase=sb)
     store.load()
 
     @asynccontextmanager
@@ -54,7 +59,8 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.store = store
-    app.state.supabase = supabase if supabase is not None else SupabaseStore.from_env()
+    app.state.supabase = sb
+    init_auth_state(app.state, auth_secret=auth_secret, local_operators=local_operators)
     app.state.gemini = gemini if gemini is not None else GeminiKeyPool.from_env()
     logging.getLogger("thermoguard").info(
         "Gemini assistant: %d API key(s) configured, model %s",

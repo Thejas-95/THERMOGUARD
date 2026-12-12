@@ -11,6 +11,7 @@ from .. import services as svc
 from ..data_store import DataStore
 from ..ingest import parse_timestamps
 from ..models import AlertsResponse, MarkReadResponse, UnreadCountResponse
+from ..security import require_operator
 
 router = APIRouter(tags=["alerts"])
 
@@ -45,6 +46,7 @@ def unread_count(store: DataStore = Depends(svc.get_store)) -> UnreadCountRespon
 def mark_read(
     ids: Optional[list[str]] = Body(None, embed=True),
     store: DataStore = Depends(svc.get_store),
+    _operator: dict = Depends(require_operator),
 ) -> MarkReadResponse:
     known = {a["id"] for a in svc.alerts(store)} if not store.df.empty else set()
     targets = list(known) if ids is None else [i for i in ids if i in known]

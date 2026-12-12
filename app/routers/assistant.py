@@ -19,6 +19,7 @@ from ..config import DISCLAIMER
 from ..data_store import DataStore
 from ..llm import AssistantUnavailable, GeminiKeyPool, RequestLimiter
 from ..models import Envelope
+from ..security import require_operator
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
@@ -139,7 +140,11 @@ def build_context(store: DataStore, rack_id: str | None) -> tuple[dict[str, Any]
 
 
 @router.get("/status", response_model=AssistantStatus, summary="Gemini key pool status (keys are masked)")
-def status(store: DataStore = Depends(svc.get_store), pool: GeminiKeyPool = Depends(get_pool)) -> AssistantStatus:
+def status(
+    store: DataStore = Depends(svc.get_store),
+    pool: GeminiKeyPool = Depends(get_pool),
+    _operator: dict = Depends(require_operator),
+) -> AssistantStatus:
     keys = pool.status()
     return AssistantStatus(
         **svc.envelope(store), configured=pool.configured, model=pool.model,
@@ -153,6 +158,7 @@ def ask(
     request: Request,
     store: DataStore = Depends(svc.get_store),
     pool: GeminiKeyPool = Depends(get_pool),
+    _operator: dict = Depends(require_operator),
 ) -> AskResponse:
     if not pool.configured:
         raise HTTPException(status_code=503, detail="assistant_not_configured: set GEMINI_API_KEYS on the server")

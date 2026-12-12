@@ -1,5 +1,5 @@
 import "./style.css";
-import { api, subscribe, API_BASE } from "./api.js";
+import { api, subscribe, setUnauthorizedHandler, API_BASE } from "./api.js";
 import { destroyCharts, setChartMotion } from "./charts.js";
 import { esc, icon, num, fmtTs, fmtShort, relToAsOf, alertChip, errorPanel, loading, toast } from "./ui.js";
 import { revealPage, countUp, routeProgress } from "./motion.js";
@@ -287,15 +287,20 @@ async function runIntro() {
   root.removeAttribute("aria-hidden");
 }
 
+let authModalPromise = null;
 async function requireLogin() {
   if (getSession()) return;
+  if (authModalPromise) return authModalPromise;
   const root = document.getElementById("root");
   root.inert = true;
   root.setAttribute("aria-hidden", "true");
-  await showLogin();
-  root.inert = false;
-  root.removeAttribute("aria-hidden");
-  renderShell();
+  authModalPromise = showLogin().finally(() => {
+    authModalPromise = null;
+    root.inert = false;
+    root.removeAttribute("aria-hidden");
+    renderShell();
+  });
+  await authModalPromise;
 }
 
 async function handleSignOut() {
@@ -309,6 +314,9 @@ async function handleSignOut() {
 async function start() {
   layout();
   renderShell();
+  setUnauthorizedHandler(() => {
+    if (!authModalPromise) handleSignOut();
+  });
   onReplayChange(() => renderLiveButton());
   window.addEventListener("hashchange", route);
   refreshShell();

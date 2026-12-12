@@ -51,12 +51,9 @@ create table if not exists public.operators (
   created_at timestamptz not null default now()
 );
 
--- Seed operator accounts using SHA-256(email:password) hashes (no plaintext passwords)
-insert into public.operators (email, password_hash, name, initials, role, facility)
-values
-  ('maya.okafor@thermoguard.io', '270c8ccde7f9db07ffc5da1ae1d00776c49da916ff78ef720a0c0a58803c3d71', 'Maya Okafor', 'MO', 'Facility Engineer', 'DC-01'),
-  ('admin@thermoguard.io', '40068da01b2c64b810f0ca2d380c56b1e9653c2afa9db0fbc4f16765cd00a841', 'System Admin', 'SA', 'Operations Lead', 'DC-01')
-on conflict (email) do nothing;
+-- Manage operators via Supabase Auth (Authentication -> Users) or insert SHA-256(email:password) hashes manually:
+-- insert into public.operators (email, password_hash, name, initials, role, facility)
+-- values ('operator@example.com', encode(sha256('operator@example.com:your-strong-password'), 'hex'), 'Operator Name', 'ON', 'Facility Engineer', 'DC-01');
 
 -- Enable Row Level Security (service role bypasses RLS; public anon has no direct access)
 alter table public.telemetry_settings enable row level security;

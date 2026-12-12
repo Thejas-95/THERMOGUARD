@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from .. import services as svc
 from ..data_store import DataStore
 from ..models import UiSettingsResponse, UiSettingsUpdate
+from ..security import require_operator
 
 router = APIRouter(tags=["settings"])
 
@@ -44,7 +45,12 @@ def get_settings(request: Request, store: DataStore = Depends(svc.get_store)) ->
 
 
 @router.post("/settings", response_model=UiSettingsResponse, summary="Change the refresh rate or pause auto-advance")
-def update_settings(body: UiSettingsUpdate, request: Request, store: DataStore = Depends(svc.get_store)) -> UiSettingsResponse:
+def update_settings(
+    body: UiSettingsUpdate,
+    request: Request,
+    store: DataStore = Depends(svc.get_store),
+    _operator: dict = Depends(require_operator),
+) -> UiSettingsResponse:
     current = _read(request, store)
     refresh = body.refresh_ms if body.refresh_ms is not None else current["refresh_ms"]
     live = body.live_enabled if body.live_enabled is not None else current["live_enabled"]

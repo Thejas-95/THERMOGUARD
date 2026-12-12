@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import logging
 import os
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 import httpx
 
@@ -16,6 +17,21 @@ def hash_operator_credentials(email: str, password: str) -> str:
     """Compute SHA-256 hex digest of normalized email:password."""
     normalized = f"{email.strip().lower()}:{password.strip()}"
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def _profile_from_auth_user(user: dict[str, Any], fallback_email: str = "") -> dict[str, Any]:
+    email = str(user.get("email") or fallback_email).strip().lower()
+    meta = user.get("user_metadata") or {}
+    name = str(meta.get("name") or (email.split("@")[0].replace(".", " ").title() if email else "Operator"))
+    parts = [p[0].upper() for p in name.split() if p]
+    initials = "".join(parts[:2]) or "OP"
+    return {
+        "email": email,
+        "name": name,
+        "initials": initials,
+        "role": str(meta.get("role") or "Facility Engineer"),
+        "facility": str(meta.get("facility") or "DC-01"),
+    }
 
 
 class SupabaseStore:
@@ -179,7 +195,9 @@ class SupabaseStore:
             )
             if isinstance(rows, list) and rows:
                 op = rows[0]
-                if op.get("password_hash") == hash_operator_credentials(key, pw):
+                stored = str(op.get("password_hash") or "")
+                candidate = hash_operator_credentials(key, pw)
+                if stored and hmac.compare_digest(stored, candidate):
                     return {
                         "status": "ok",
                         "user": {
@@ -203,26 +221,34 @@ class SupabaseStore:
             )
             if res.status_code == 200:
                 data = res.json()
-                u = data.get("user") or {}
-                meta = u.get("user_metadata") or {}
-                name = str(meta.get("name") or key.split("@")[0].replace(".", " ").title())
-                parts = [p[0].upper() for p in name.split() if p]
-                initials = "".join(parts[:2]) or "OP"
                 return {
                     "status": "ok",
-                    "user": {
-                        "email": u.get("email", key),
-                        "name": name,
-                        "initials": initials,
-                        "role": str(meta.get("role") or "Facility Engineer"),
-                        "facility": str(meta.get("facility") or "DC-01"),
-                    },
+                    "user": _profile_from_auth_user(data.get("user") or {}, fallback_email=key),
                     "token": data.get("access_token"),
                 }
             if res.status_code in (400, 401):
                 return {"status": "invalid", "source": "auth"}
         except Exception as exc:  # noqa: BLE001
             logger.warning("Supabase Auth request failed: %s", exc)
+        return None
+
+    def get_user(self, access_token: str) -> dict[str, Any] | None:
+        """Validate a Supabase Auth access_token via GET /auth/v1/user."""
+        if not self.auth_configured or not access_token:
+            return None
+        api_key = self.anon_key or self.service_role_key
+        try:
+            res = self._client.get(
+                f"{self.url}/auth/v1/user",
+                headers={
+                    "apikey": api_key,
+                    "Authorization": f"Bearer {access_token}",
+                },
+            )
+            if res.status_code == 200:
+                return _profile_from_auth_user(res.json() or {})
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Supabase token verification failed: %s", exc)
         return None
 
     def close(self) -> None:

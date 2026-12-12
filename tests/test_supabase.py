@@ -112,12 +112,34 @@ def test_supabase_operator_auth(make_client) -> None:
     assert bad.status_code == 401
 
 
-def test_supabase_auth_fallback_when_tables_absent(make_client) -> None:
+def test_supabase_gotrue_login_and_bearer_verification(make_client) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/v1/operators":
             return httpx.Response(404, json={"message": "relation does not exist"})
         if request.url.path == "/auth/v1/token":
+            body = json.loads(request.content.decode("utf-8"))
+            if body.get("email") == "maya.okafor@thermoguard.io" and body.get("password") == "RotatedStrongPass!":
+                return httpx.Response(
+                    200,
+                    json={
+                        "access_token": "sb-jwt-token-xyz",
+                        "user": {
+                            "email": "maya.okafor@thermoguard.io",
+                            "user_metadata": {"name": "Maya Okafor", "role": "Facility Engineer"},
+                        },
+                    },
+                )
             return httpx.Response(400, json={"error": "invalid_grant"})
+        if request.url.path == "/auth/v1/user":
+            if request.headers.get("authorization") == "Bearer sb-jwt-token-xyz":
+                return httpx.Response(
+                    200,
+                    json={
+                        "email": "maya.okafor@thermoguard.io",
+                        "user_metadata": {"name": "Maya Okafor", "role": "Facility Engineer"},
+                    },
+                )
+            return httpx.Response(401, json={"message": "invalid JWT"})
         return httpx.Response(404)
 
     store = SupabaseStore(
@@ -126,8 +148,34 @@ def test_supabase_auth_fallback_when_tables_absent(make_client) -> None:
         anon_key="test-anon-key",
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
-    client = make_client(supabase=store)
-    ok = client.post("/api/v1/auth/login", json={"email": "maya.okafor@thermoguard.io", "password": "Thermo@2026"})
-    assert ok.status_code == 200
-    assert ok.json()["authenticated"] is True
+    client = make_client(supabase=store, authenticated=False)
+    ok = client.post("/api/v1/auth/login", json={"email": "maya.okafor@thermoguard.io", "password": "RotatedStrongPass!"})
+    assert ok.status_code == 200 and ok.json()["provider"] == "supabase"
+    token = ok.json()["token"]
+    assert token == "sb-jwt-token-xyz"
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert client.post("/api/v1/auth/login", json={"email": "maya.okafor@thermoguard.io", "password": "wrong"}).status_code == 401
+
+
+def test_supabase_alerts_and_decisions_persist_across_restarts(make_client) -> None:
+    store, remote = _mock_supabase()
+    first = make_client(supabase=store)
+
+    alerts = first.get("/api/v1/alerts").json()["alerts"]
+    unread_alert = next(a for a in alerts if not a["read"])
+    res_read = first.post("/api/v1/alerts/read", json={"ids": [unread_alert["id"]]})
+    assert res_read.status_code == 200 and res_read.json()["marked"] == 1
+    assert unread_alert["id"] in remote["read_alerts"]
+
+    recs = first.get("/api/v1/recommendations").json()["recommendations"]
+    target_rec = recs[0]["id"]
+    assert first.post(f"/api/v1/recommendations/{target_rec}/dismiss").status_code == 200
+    assert remote["decisions"][target_rec] == "dismissed"
+
+    # Simulate a brand-new server process with an empty SQLite file sharing the same Supabase store.
+    restarted = make_client(supabase=store)
+    after_alerts = restarted.get("/api/v1/alerts").json()["alerts"]
+    assert next(a for a in after_alerts if a["id"] == unread_alert["id"])["read"] is True
+    after_recs = restarted.get("/api/v1/recommendations").json()["recommendations"]
+    assert next(r for r in after_recs if r["id"] == target_rec)["status"] == "dismissed"
 

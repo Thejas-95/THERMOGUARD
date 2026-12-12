@@ -13,6 +13,7 @@ from .. import services as svc
 from ..data_store import DataStore
 from ..ingest import read_csv_bytes
 from ..models import IngestResponse, ReadingIn
+from ..security import require_operator
 
 router = APIRouter(prefix="/ingest", tags=["ingest"])
 
@@ -26,7 +27,11 @@ def _respond(store: DataStore, result: dict) -> IngestResponse | JSONResponse:
 
 @router.post("/csv", response_model=IngestResponse, summary="Append readings from an uploaded CSV file",
              responses={422: {"model": IngestResponse}})
-async def ingest_csv(file: UploadFile = File(...), store: DataStore = Depends(svc.get_store)):
+async def ingest_csv(
+    file: UploadFile = File(...),
+    store: DataStore = Depends(svc.get_store),
+    _operator: dict = Depends(require_operator),
+):
     content = await file.read()
     try:
         raw = read_csv_bytes(content)
@@ -37,7 +42,11 @@ async def ingest_csv(file: UploadFile = File(...), store: DataStore = Depends(sv
 
 @router.post("/readings", response_model=IngestResponse, summary="Append readings from a JSON array",
              responses={422: {"model": IngestResponse}})
-def ingest_readings(readings: list[ReadingIn], store: DataStore = Depends(svc.get_store)):
+def ingest_readings(
+    readings: list[ReadingIn],
+    store: DataStore = Depends(svc.get_store),
+    _operator: dict = Depends(require_operator),
+):
     if not readings:
         raise HTTPException(status_code=400, detail="empty readings array")
     raw = pd.DataFrame([r.model_dump() for r in readings])

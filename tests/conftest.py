@@ -24,7 +24,21 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.llm import GeminiKeyPool  # noqa: E402
 from app.main import create_app  # noqa: E402
-from app.supabase_client import SupabaseStore  # noqa: E402
+from app.security import mint_token  # noqa: E402
+from app.supabase_client import SupabaseStore, hash_operator_credentials  # noqa: E402
+
+TEST_OPERATOR_EMAIL = "operator@thermoguard.test"
+TEST_OPERATOR_PASSWORD = "Test-Password-Only-1"
+TEST_LOCAL_OPERATORS = {
+    TEST_OPERATOR_EMAIL: {
+        "email": TEST_OPERATOR_EMAIL,
+        "password_hash": hash_operator_credentials(TEST_OPERATOR_EMAIL, TEST_OPERATOR_PASSWORD),
+        "name": "Test Operator",
+        "initials": "TO",
+        "role": "Facility Engineer",
+        "facility": "DC-01",
+    }
+}
 
 
 @pytest.fixture()
@@ -41,6 +55,8 @@ def make_client(tmp_path: Path) -> Callable[..., TestClient]:
         overrides: dict | None = None,
         gemini: GeminiKeyPool | None = None,
         supabase: SupabaseStore | None = None,
+        authenticated: bool = True,
+        local_operators: dict | None = TEST_LOCAL_OPERATORS,
     ) -> TestClient:
         data_file = REAL_CSV
         if rows is not None:
@@ -61,13 +77,28 @@ def make_client(tmp_path: Path) -> Callable[..., TestClient]:
             cors_origins=["http://localhost:5173"],
         )
         # Never use real keys from .env in tests: default to an empty pool and local SQLite store.
-        return TestClient(
-            create_app(
-                settings,
-                gemini=gemini if gemini is not None else GeminiKeyPool(keys=[]),
-                supabase=supabase if supabase is not None else SupabaseStore(),
-            )
+        app = create_app(
+            settings,
+            gemini=gemini if gemini is not None else GeminiKeyPool(keys=[]),
+            supabase=supabase if supabase is not None else SupabaseStore(),
+            auth_secret="test-auth-secret-do-not-use-in-prod",
+            local_operators=local_operators,
         )
+        tc = TestClient(app)
+        if authenticated:
+            token = mint_token(
+                {
+                    "email": TEST_OPERATOR_EMAIL,
+                    "name": "Test Operator",
+                    "initials": "TO",
+                    "role": "Facility Engineer",
+                    "facility": "DC-01",
+                },
+                app.state.auth_secret,
+                provider="local",
+            )
+            tc.headers["Authorization"] = f"Bearer {token}"
+        return tc
 
     return _make
 

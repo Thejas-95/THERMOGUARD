@@ -50,7 +50,9 @@ so it keeps working if the hosted site or Render is down. Gemini keys live only 
 | `CONFIG_FILE` | `config.yaml` | (default) | Thresholds, airflow constants, and model settings |
 | `TOPOLOGY_FILE` | empty | (default) | Optional rack → row/zone map |
 | `WATCH_DIR`, `WATCH_INTERVAL_S` | empty, `10` | (unset) | Optional folder watcher for new CSVs |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | optional | optional (secret) | Optional Supabase Postgres & Auth persistence (`ui_settings` / `telemetry_settings`, operator auth) |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | optional | optional (secret) | Optional Supabase Postgres & Auth persistence (`telemetry_settings`, `telemetry_rec_decisions`, `telemetry_read_alerts`, `operators` / GoTrue auth) |
+| `AUTH_SECRET` | optional | recommended (secret) | Secret key used to sign HMAC `tg1.` bearer tokens (random per process if unset) |
+| `THERMOGUARD_OPERATORS_JSON` | optional | optional (secret) | Optional server-side JSON operator credentials when Supabase Auth is not used |
 | `LOG_LEVEL` | `INFO` | `INFO` | Logging |
 | `PYTHON_VERSION` | — | `3.12.7` (or rely on `.python-version`) | Render native-Python runtime version |
 
@@ -247,6 +249,7 @@ app/
   airflow.py       cooling-loop stage calculations and provenance
   alerts.py        threshold-crossing and anomaly alerts, de-duplicated
   supabase_client.py optional Supabase PostgREST & Auth client
+  security.py      HMAC bearer tokens, env operator lookup & route auth dependency
   services.py      cached accessors + X-Replay-At ReplayView resolution
   routers/         meta, overview, racks, heatmap, airflow, predictions, optimization, energy, alerts, ingest, stream, settings, auth, assistant
 tests/             pytest suite, run against the real CSV

@@ -1,21 +1,14 @@
-// Operator sign-in. Checks the API first (Supabase, then the server's operator list). If the API
-// cannot be reached (e.g. the free Render instance is asleep), the known operators can still sign in
-// with an offline check of sha256("email:password"). This is a screen gate for the dashboard only;
-// the backend never controls hardware.
+// Operator sign-in via the API (Supabase Auth / server-configured operators). Never ships
+// credentials or hashes to the browser; backend mutating routes verify the issued bearer token.
 import { api } from "./api.js";
 import { esc, icon } from "./ui.js";
 
 const LS_SESSION = "tg-auth-session";
 
-const OFFLINE_OPERATORS = {
-  "270c8ccde7f9db07ffc5da1ae1d00776c49da916ff78ef720a0c0a58803c3d71": { name: "Maya Okafor", initials: "MO", role: "Facility Engineer", facility: "DC-01" },
-  "40068da01b2c64b810f0ca2d380c56b1e9653c2afa9db0fbc4f16765cd00a841": { name: "System Admin", initials: "SA", role: "Operations Lead", facility: "DC-01" },
-};
-
 export function getSession() {
   try {
     const s = JSON.parse(localStorage.getItem(LS_SESSION) || "null");
-    return s && s.user ? s : null;
+    return s && s.user && s.token ? s : null;
   } catch {
     return null;
   }
@@ -25,22 +18,17 @@ export function signOut() {
   localStorage.removeItem(LS_SESSION);
 }
 
-async function sha256(text) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 async function authenticate(email, password) {
   try {
     const res = await api.login(email, password);
-    return { user: res.user, token: res.token ?? null, provider: res.provider ?? "api" };
+    if (!res?.token) throw new Error("Server did not return an authentication token.");
+    return { user: res.user, token: res.token, provider: res.provider ?? "api" };
   } catch (err) {
     if (err.status === 401) throw new Error("Invalid operator credentials.");
-    if (err.status && err.status !== 0) throw new Error(err.message || "Sign-in failed.");
-    // API unreachable: offline check against the known operators only.
-    const user = OFFLINE_OPERATORS[await sha256(`${email.trim().toLowerCase()}:${password}`)];
-    if (!user) throw new Error("Can't reach the API, and these aren't known operator credentials.");
-    return { user: { ...user, email: email.trim().toLowerCase() }, token: null, provider: "offline" };
+    if (err.status === 0) {
+      throw new Error("Cannot reach the authentication API. Wait a moment for the server to wake up and try again.");
+    }
+    throw new Error(err.message || "Sign-in failed.");
   }
 }
 
