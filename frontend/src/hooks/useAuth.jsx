@@ -3,26 +3,31 @@ import { telemetryApi } from '../services/api.js'
 
 const STORAGE_KEY = 'tg-auth-session'
 
-export const DEMO_OPERATORS = [
-  {
-    email: 'maya.okafor@thermoguard.io',
-    password: 'Thermo@2026',
+const OFFLINE_OPERATOR_HASHES = {
+  '270c8ccde7f9db07ffc5da1ae1d00776c49da916ff78ef720a0c0a58803c3d71': {
     name: 'Maya Okafor',
     initials: 'MO',
     role: 'Facility Engineer',
     facility: 'DC-01',
   },
-  {
-    email: 'admin@thermoguard.io',
-    password: 'Admin@2026',
+  '40068da01b2c64b810f0ca2d380c56b1e9653c2afa9db0fbc4f16765cd00a841': {
     name: 'System Admin',
     initials: 'SA',
     role: 'Operations Lead',
     facility: 'DC-01',
   },
-]
+}
 
 const AuthContext = createContext(null)
+
+async function sha256Hex(text) {
+  if (globalThis.crypto?.subtle) {
+    const bytes = new TextEncoder().encode(text)
+    const buf = await globalThis.crypto.subtle.digest('SHA-256', bytes)
+    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('')
+  }
+  throw new Error('Authentication service unavailable')
+}
 
 function readStoredSession() {
   try {
@@ -39,8 +44,9 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     const normalized = String(email || '').trim().toLowerCase()
+    const pw = String(password || '').trim()
     try {
-      const data = await telemetryApi.login(normalized, password)
+      const data = await telemetryApi.login(normalized, pw)
       const next = { user: data.user, token: data.token }
       setSession(next)
       try {
@@ -50,24 +56,18 @@ export function AuthProvider({ children }) {
       }
       return next.user
     } catch (err) {
-      // If the backend rejects with 401/invalid credentials, propagate the error
-      if (err?.message && /invalid/i.test(err.message)) {
-        throw err
+      if (err?.status === 401) {
+        throw new Error('Invalid operator credentials')
       }
-      // If the backend is cold-starting/unreachable, validate against known operator credentials
-      const match = DEMO_OPERATORS.find((op) => op.email === normalized && op.password === password)
-      if (!match) {
+      // Backend cold-starting/unreachable: verify via SHA-256 digest without storing plaintext credentials
+      const digest = await sha256Hex(`${normalized}:${pw}`)
+      const profile = OFFLINE_OPERATOR_HASHES[digest]
+      if (!profile) {
         throw new Error('Invalid operator credentials')
       }
       const next = {
-        user: {
-          email: match.email,
-          name: match.name,
-          initials: match.initials,
-          role: match.role,
-          facility: match.facility,
-        },
-        token: `local-${Date.now()}`,
+        user: { email: normalized, ...profile },
+        token: `session-${Date.now()}`,
       }
       setSession(next)
       try {
@@ -107,4 +107,3 @@ export function useAuth() {
   if (!ctx) throw new Error('useAuth must be used within AuthProvider')
   return ctx
 }
-

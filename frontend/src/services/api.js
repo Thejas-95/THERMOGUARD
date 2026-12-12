@@ -24,7 +24,9 @@ async function request(method, path, { params, body, signal, timeoutMs } = {}) {
     const data = text ? JSON.parse(text) : null
     if (!res.ok) {
       const detail = data?.detail ? (typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)) : res.statusText
-      throw new Error(detail)
+      const err = new Error(detail)
+      err.status = res.status
+      throw err
     }
     return data
   } finally {

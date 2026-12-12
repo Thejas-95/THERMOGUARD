@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail } from 'lucide-react'
-import { DEMO_OPERATORS, useAuth } from '../hooks/useAuth.jsx'
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
+import { useAuth } from '../hooks/useAuth.jsx'
 import { Logo } from '../components/layout/Logo.jsx'
 import { Eyebrow } from '../components/ui/primitives.jsx'
 
@@ -26,12 +26,6 @@ export default function Login() {
     } finally {
       setSubmitting(false)
     }
-  }
-
-  const fillDemo = (op) => {
-    setEmail(op.email)
-    setPassword(op.password)
-    setError('')
   }
 
   return (
@@ -63,9 +57,12 @@ export default function Login() {
                   type="email"
                   required
                   autoComplete="username"
-                  placeholder="maya.okafor@thermoguard.io"
+                  placeholder="Enter operator email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    if (error) setError('')
+                  }}
                   className="w-full bg-transparent text-sm text-paper outline-none placeholder:text-steel/50"
                 />
               </div>
@@ -84,7 +81,10 @@ export default function Login() {
                   autoComplete="current-password"
                   placeholder="Enter password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value)
+                    if (error) setError('')
+                  }}
                   className="w-full bg-transparent text-sm text-paper outline-none placeholder:text-steel/50"
                 />
                 <button
@@ -113,31 +113,6 @@ export default function Login() {
               <ArrowRight className="size-4 transition-transform duration-300 group-hover:translate-x-1" aria-hidden="true" />
             </button>
           </form>
-
-          <div className="mt-6 border-t border-paper/10 pt-5">
-            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-steel">
-              <KeyRound className="size-3.5 text-electric" aria-hidden="true" />
-              Authorized operator credentials
-            </div>
-            <div className="mt-3 flex flex-col gap-2">
-              {DEMO_OPERATORS.map((op) => (
-                <button
-                  key={op.email}
-                  type="button"
-                  onClick={() => fillDemo(op)}
-                  className="flex items-center justify-between gap-3 rounded-xs border border-paper/10 bg-obsidian/80 px-3 py-2 text-left transition-colors hover:border-electric/50"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-mono text-xs text-paper">{op.email}</span>
-                    <span className="block text-[11px] text-steel">
-                      {op.role} · Password: <code className="font-mono text-electric">{op.password}</code>
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-mono text-[10px] uppercase tracking-widest text-electric">Use</span>
-                </button>
-              ))}
-            </div>
-          </div>
         </section>
 
         <p className="text-center font-mono text-[10px] uppercase tracking-[0.22em] text-steel/70">
@@ -147,4 +122,3 @@ export default function Login() {
     </div>
   )
 }
-

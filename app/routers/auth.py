@@ -37,7 +37,8 @@ class LoginRequest(BaseModel):
 def login(body: LoginRequest):
     key = body.email.strip().lower()
     record = OPERATORS.get(key)
-    if not record or record["password"] != body.password:
+    pw = body.password.strip()
+    if not record or (record["password"] != body.password and record["password"] != pw):
         raise HTTPException(status_code=401, detail="Invalid operator credentials")
     raw_token = f"{key}:{int(time.time() * 1000)}:thermoguard"
     token = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
