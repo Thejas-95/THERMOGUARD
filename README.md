@@ -114,7 +114,7 @@ ingest increments `data_version` and sends one SSE event on `/api/v1/stream`.
 
 - `GET /api/v1/airflow-loop?rack_id=` models the closed cooling loop per rack (`supply_air_c` → `inlet_air_c` → `heat_added_w` → `exhaust_air_c` → `cooling_power_w`) plus facility totals, labelling each stage as `measured`, `calculated`, or `not_available`:
   - **Supply air:** uses the optional `supply_air_temp_c` CSV column when present and non-blank (`measured`); otherwise assumes steady-state `supply_air_c = inlet_air_c` (`calculated`).
-  - **Exhaust air:** `inlet_air_c + power_consumption_w / (air_density_kg_m3 × airflow_m_s × rack_inlet_area_m2 × air_specific_heat_j_kg_k)`. Remains `null` (`not_available`) with a reason until `airflow.rack_inlet_area_m2` is set in `config.yaml`.
+  - **Exhaust air:** `inlet_air_c + power_consumption_w / (air_density_kg_m3 × airflow_m_s × rack_inlet_area_m2 × air_specific_heat_j_kg_k)`. Configured with `airflow.rack_inlet_area_m2: 0.5` in `config.yaml` (set to `null` to report `null` / `not_available` with a reason instead).
 
 Rules:
 - **Validation:** required columns, ISO-8601 timestamps, finite numbers, plausible ranges (`config.yaml`), and no duplicate (timestamp, rack_id) pairs within one input. Nothing is clipped, filled or imputed.
@@ -197,7 +197,6 @@ Recommendation and alert ids are deterministic: `TYPE-RACK-YYYYMMDDTHHMM` (REBAL
 | AI Predictions | `GET /predictions`, `GET /predictions/{rack_id}` |
 | Cooling Optimization | `GET /recommendations`, `POST /recommendations/{id}/acknowledge`, `POST /recommendations/{id}/dismiss`, `GET /optimization/summary` |
 | Energy Analytics | `GET /energy?range=` |
-| Ask THERMOGUARD | `POST /assistant/ask`, `GET /assistant/status` |
 | Settings | `GET /settings`, `POST /settings`, `GET /timeline`, `GET /meta` |
 | Header / notifications / replay | `GET /alerts?limit=&since=`, `GET /alerts/unread-count`, `POST /alerts/read`, `GET /meta`, `GET /health`, `GET /timeline`, `X-Replay-At` |
 
@@ -257,7 +256,7 @@ tests/             pytest suite, run against the real CSV
 
 Vite + Tailwind (tokens from `DESIGN.md`) + Chart.js, no framework. It follows the design in
 `code.html` / `screen.png`, with every value read from the API. Pages: Overview, Rack Intelligence,
-Thermal Heatmap, Airflow Loop, AI Predictions, Cooling Optimization, Energy Analytics, Alerts & Events, Ask THERMOGUARD, Settings.
+Thermal Heatmap, Airflow Loop, AI Predictions, Cooling Optimization, Energy Analytics, Alerts & Events, Settings.
 
 ```powershell
 cd frontend

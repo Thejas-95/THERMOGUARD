@@ -144,7 +144,6 @@ const HEADLINES = {
   "Cooling Optimization": ["Less energy.", "Never less margin."],
   "Energy Analytics": ["Measured.", "Then integrated."],
   "Alerts & Events": ["Every crossing.", "On the record."],
-  "Ask THERMOGUARD": ["Ask the data.", "Grounded answers only."],
   "Airflow Loop": ["Cool air in.", "Heat out. Round again."],
   "Settings": ["Your cadence.", "Real readings only."],
 };

@@ -67,8 +67,9 @@ def _stages(body):
     return {s["key"]: s for s in body["rack"]["stages"]}
 
 
-def test_airflow_loop_from_real_readings(client, real_df) -> None:
-    body = client.get("/api/v1/airflow-loop", params={"rack_id": "RACK-01"}).json()
+def test_airflow_loop_from_real_readings(make_client, real_df) -> None:
+    client_no_area = make_client(overrides={"airflow": {"rack_inlet_area_m2": None}})
+    body = client_no_area.get("/api/v1/airflow-loop", params={"rack_id": "RACK-01"}).json()
     row = real_df[(real_df["timestamp"] == "2026-12-11T13:00") & (real_df["rack_id"] == "RACK-01")].iloc[0]
     st = _stages(body)
     assert st["inlet_air_c"]["value"] == row["temperature_c"] and st["inlet_air_c"]["provenance"] == "measured"

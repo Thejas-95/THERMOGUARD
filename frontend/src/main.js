@@ -15,7 +15,6 @@ import predictions from "./pages/predictions.js";
 import optimization from "./pages/optimization.js";
 import energy from "./pages/energy.js";
 import alerts from "./pages/alerts.js";
-import assistant from "./pages/assistant.js";
 import settings from "./pages/settings.js";
 
 const ROUTES = [
@@ -27,7 +26,6 @@ const ROUTES = [
   { path: "optimization", label: "Cooling Optimization", icon: "mode_fan", page: optimization, badge: "open" },
   { path: "energy", label: "Energy Analytics", icon: "bolt", page: energy },
   { path: "alerts", label: "Alerts & Events", icon: "notifications", page: alerts, badge: "unread" },
-  { path: "assistant", label: "Ask THERMOGUARD", icon: "forum", page: assistant },
   { path: "settings", label: "Settings", icon: "settings", page: settings },
 ];
 

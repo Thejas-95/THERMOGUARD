@@ -5,7 +5,7 @@
 import { api } from "../api.js";
 import { esc, icon, num, fmtShort, pageHeader, panelHead, statusChip } from "../ui.js";
 
-const state = { rack: null };
+const state = { rack: null, mounted: false, seq: 0 };
 const DIGITS = { "°C": 1, W: 0, "m/s": 2, "m³/s": 3, "W/W": 2, racks: 0 };
 const PROV = {
   measured: { label: "Measured", cls: "text-electric border-electric/40 bg-electric/10" },
@@ -108,6 +108,15 @@ function paint(el, d) {
   const svg = el.querySelector("#loop-svg");
   if (svg && v > 0) svg.style.setProperty("--flow-dur", `${(4.8 / v).toFixed(2)}s`);
 
+  const pick = el.querySelector("#rack-pick");
+  if (pick) {
+    const existing = Array.from(pick.options).map((o) => o.value);
+    if (existing.join("\0") !== d.rack_ids.join("\0")) {
+      pick.innerHTML = d.rack_ids.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join("");
+    }
+    if (pick.value !== d.rack.rack_id) pick.value = d.rack.rack_id;
+  }
+
   el.querySelector("#loop-head").innerHTML = `
     <div class="flex flex-wrap items-center gap-3">
       <span class="text-[15px] font-bold">${esc(d.rack.rack_id)}</span>${statusChip(d.rack.status)}
@@ -118,21 +127,23 @@ function paint(el, d) {
   el.querySelector("#facility-stages").innerHTML = d.facility.map(stageRow).join("");
 }
 
-async function load(el, ctx) {
-  const d = await api.airflowLoop(state.rack);
-  if (!ctx.isCurrent()) return null;
+async function load(requestedRack = state.rack) {
+  const mySeq = ++state.seq;
+  const d = await api.airflowLoop(requestedRack);
+  if (!state.mounted || mySeq !== state.seq) return null;
   state.rack = d.rack.rack_id;
   return d;
 }
 
 async function render(el, ctx) {
-  const d = await load(el, ctx);
-  if (!d) return;
+  state.mounted = true;
+  const d = await load(state.rack);
+  if (!d || !ctx.isCurrent()) return;
   const area = d.constants.rack_inlet_area_m2;
   el.innerHTML = `
     ${pageHeader("Airflow Loop", "Cooled air enters the front of the rack, the servers warm it as they draw power, the fans push it out the back, and the cooling unit removes that heat before sending the same air round again.",
       `<label class="flex items-center gap-2"><span class="kpi-label">Rack</span>
-        <select id="rack-pick" class="bg-ink border border-paper/15 rounded px-2.5 py-1.5 font-mono text-[12px]">${d.rack_ids.map((r) => `<option ${r === d.rack.rack_id ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></label>`)}
+        <select id="rack-pick" class="bg-ink border border-paper/15 rounded px-2.5 py-1.5 font-mono text-[12px]">${d.rack_ids.map((r) => `<option value="${esc(r)}" ${r === d.rack.rack_id ? "selected" : ""}>${esc(r)}</option>`).join("")}</select></label>`)}
     <section class="card overflow-hidden">
       <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-paper/10" id="loop-head"></div>
       <div class="p-4 lg:p-6 bg-ink/40" id="loop-svg">${diagram()}</div>
@@ -162,7 +173,7 @@ async function render(el, ctx) {
   paint(el, d);
   el.querySelector("#rack-pick").addEventListener("change", async (e) => {
     state.rack = e.target.value;
-    const next = await load(el, ctx);
+    const next = await load(state.rack);
     if (next) paint(el, next);
   });
 }
@@ -170,8 +181,13 @@ async function render(el, ctx) {
 /** Replay step: refresh the numbers only, so the flow animation keeps running smoothly. */
 async function tick(el, ctx) {
   if (!el.querySelector("#loop-svg")) return render(el, ctx);
-  const d = await load(el, ctx);
-  if (d) paint(el, d);
+  const d = await load(state.rack);
+  if (d && ctx.isCurrent()) paint(el, d);
 }
 
-export default { render, tick, destroy() {} };
+function destroy() {
+  state.mounted = false;
+  state.seq += 1;
+}
+
+export default { render, tick, destroy };
