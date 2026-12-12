@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>ThermoGrid - DC Infrastructure Control</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-primary-fixed-variant": "#004a77",
+            "on-tertiary-container": "#effff2",
+            "primary": "#005f97",
+            "on-tertiary-fixed": "#002112",
+            "tertiary-container": "#238358",
+            "surface-container-lowest": "#ffffff",
+            "on-surface": "#191c1e",
+            "on-error-container": "#93000a",
+            "on-error": "#ffffff",
+            "secondary-container": "#d6e1ef",
+            "surface-bright": "#f8f9fb",
+            "inverse-on-surface": "#eff1f3",
+            "on-secondary": "#ffffff",
+            "surface": "#f8f9fb",
+            "on-surface-variant": "#404750",
+            "on-background": "#191c1e",
+            "surface-tint": "#00629d",
+            "error-container": "#ffdad6",
+            "surface-container-low": "#f2f4f6",
+            "surface-container-highest": "#e0e3e5",
+            "surface-variant": "#e0e3e5",
+            "surface-dim": "#d8dadc",
+            "on-secondary-container": "#59646f",
+            "background": "#f8f9fb",
+            "on-secondary-fixed-variant": "#3e4853",
+            "inverse-surface": "#2d3133",
+            "tertiary": "#006942",
+            "on-secondary-fixed": "#121c26",
+            "tertiary-fixed": "#9af5c2",
+            "inverse-primary": "#98cbff",
+            "surface-container": "#eceef0",
+            "primary-fixed-dim": "#98cbff",
+            "on-tertiary-fixed-variant": "#005233",
+            "secondary-fixed-dim": "#bdc7d5",
+            "secondary-fixed": "#d9e3f1",
+            "outline-variant": "#c0c7d1",
+            "secondary": "#555f6b",
+            "on-primary-container": "#fafaff",
+            "on-primary-fixed": "#001d33",
+            "surface-container-high": "#e6e8ea",
+            "tertiary-fixed-dim": "#7ed9a7",
+            "on-tertiary": "#ffffff",
+            "outline": "#717881",
+            "error": "#ba1a1a",
+            "on-primary": "#ffffff",
+            "primary-container": "#2878b5",
+            "primary-fixed": "#cfe5ff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xs": "4px",
+            "space-xl": "32px",
+            "space-sm": "8px",
+            "space-md": "16px",
+            "space-lg": "24px",
+            "gutter": "16px",
+            "margin": "24px"
+          },
+          "fontFamily": {
+            "body-sm": ["Inter"],
+            "headline-md": ["Inter"],
+            "code-mono": ["Inter"],
+            "headline-lg": ["Inter"],
+            "headline-sm": ["Inter"],
+            "body-lg": ["Inter"],
+            "body-md": ["Inter"],
+            "label-sm": ["Inter"],
+            "headline-xl": ["Inter"],
+            "label-md": ["Inter"]
+          },
+          "fontSize": {
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }],
+            "headline-md": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "code-mono": ["12px", { "lineHeight": "16px", "letterSpacing": "0em", "fontWeight": "500" }],
+            "headline-lg": ["22px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-sm": ["15px", { "lineHeight": "20px", "fontWeight": "600" }],
+            "body-lg": ["15px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "body-md": ["13px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "headline-xl": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-background text-on-surface font-body-md antialiased min-h-screen flex flex-col md:flex-row overflow-x-hidden">
+<!-- SIDEBAR (SideNavBar) -->
+<aside class="hidden md:flex flex-col justify-between h-screen w-64 bg-[#17212B] dark:bg-[#17212B] border-r border-outline dark:border-outline-variant fixed top-0 left-0 z-40 select-none">
+<div class="p-4 flex flex-col h-full">
+<div class="flex items-center gap-3 px-2 py-3 mb-4">
+<div class="w-8 h-8 rounded bg-primary flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-sm">bolt</span>
+</div>
+<div>
+<h1 class="text-headline-md font-headline-md text-surface-bright">ThermoGrid</h1>
+<p class="text-body-sm text-surface-variant">DC Infrastructure Control</p>
+</div>
+</div>
+<nav class="space-y-1 flex-1 overflow-y-auto">
+<a class="flex items-center gap-3 px-3 py-2.5 rounded bg-surface-variant/10 text-primary-fixed-dim font-headline-sm border-l-4 border-primary transition-colors" href="#overview">
+<span class="material-symbols-outlined">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded text-surface-variant hover:text-surface-bright hover:bg-surface-variant/5 transition-colors" href="#monitoring">
+<span class="material-symbols-outlined">dns</span>
+<span>Server Grid</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded text-surface-variant hover:text-surface-bright hover:bg-surface-variant/5 transition-colors" href="#analytics">
+<span class="material-symbols-outlined">show_chart</span>
+<span>Telemetry</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded text-surface-variant hover:text-surface-bright hover:bg-surface-variant/5 transition-colors" href="#predictions">
+<span class="material-symbols-outlined">thermostat</span>
+<span>Thermal Analysis</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded text-surface-variant hover:text-surface-bright hover:bg-surface-variant/5 transition-colors" href="#recommendations">
+<span class="material-symbols-outlined">smart_toy</span>
+<span>Cooling AI</span>
+</a>
+<a class="flex items-center gap-3 px-3 py-2.5 rounded text-surface-variant hover:text-surface-bright hover:bg-surface-variant/5 transition-colors" href="#alerts">
+<span class="material-symbols-outlined">warning</span>
+<span>Alerts & Events</span>
+</a>
+</nav>
+<div class="pt-4 border-t border-outline/30">
+<button class="w-full py-2 px-3 bg-primary/20 hover:bg-primary/30 text-primary-fixed-dim rounded text-body-md font-headline-sm flex items-center justify-center gap-2 transition-all active:scale-98" onclick="triggerDiagnostics()">
+<span class="material-symbols-outlined text-sm">settings_suggest</span>
+<span>Run Diagnostics</span>
+</button>
+</div>
+</div>
+</aside>
+<!-- MAIN WRAPPER -->
+<div class="flex-1 md:ml-64 flex flex-col min-h-screen">
+<!-- TOP APP BAR -->
+<header class="sticky top-0 z-30 bg-surface dark:bg-inverse-surface border-b border-outline-variant dark:border-outline flex justify-between items-center px-6 py-3 w-full">
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-2">
+<span class="text-headline-lg font-headline-lg font-semibold text-primary dark:text-inverse-primary">ThermoGrid</span>
+<span class="text-outline">/</span>
+<span class="text-body-md font-body-md text-on-surface-variant dark:text-inverse-on-surface">Overview / Data Centre</span>
+</div>
+<div class="hidden lg:flex items-center gap-2 px-3 py-1 bg-surface-container-high rounded border border-outline-variant text-body-sm">
+<span class="material-symbols-outlined text-sm text-primary">hub</span>
+<span class="font-headline-sm">DC-01 (Primary)</span>
+<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+<span class="text-outline text-[11px]">System Status: Normal</span>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<div class="hidden sm:flex items-center gap-2 text-body-sm text-on-surface-variant">
+<span class="material-symbols-outlined text-sm">schedule</span>
+<span id="live-clock">14:32:05 UTC</span>
+</div>
+<button class="p-2 rounded hover:bg-surface-container transition-colors relative text-on-surface-variant hover:text-primary">
+<span class="material-symbols-outlined">notifications</span>
+<span class="absolute top-1 right-1 w-2 h-2 bg-error rounded-full"></span>
+</button>
+<button class="p-2 rounded hover:bg-surface-container transition-colors text-on-surface-variant hover:text-primary">
+<span class="material-symbols-outlined">settings</span>
+</button>
+<button class="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-primary text-on-primary rounded text-body-sm font-headline-sm hover:bg-primary/90 transition-colors">
+<span class="material-symbols-outlined text-sm">download</span>
+<span>Export Telemetry</span>
+</button>
+<div class="w-8 h-8 rounded-full bg-secondary-container flex items-center justify-center text-on-secondary-container font-headline-sm overflow-hidden border border-outline">
+<img class="w-full h-full object-cover" data-alt="A professional portrait of an enterprise datacenter control room operator wearing headset in front of glowing multi-monitor setups." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCjDDSSt8dsaIsANK3QFMDcmvviKx9_W9rMCbG6IOhIEiwYeZJYf7qT3ML02iL5dePSvyohcGdmZ_hIkK23ARPjsesKMH2BQ9xOda5n9y5bkjiwP2mpUNkhwxudIK-LZVJrzJkSJOD47SNvdWBl_UyiUOXEVf0hijuXTMCDtb-7M821QxAyj2xcWKc5wkon_J6hc1LRP6U26lqCFHFCDkycm44hhxkFk_nRz5WXEvnh"/>
+</div>
+</div>
+</header>
+<!-- CONTENT CANVAS -->
+<main class="p-6 space-y-6 flex-1">
+<!-- PAGE HEADING & KPI SECTION -->
+<section class="space-y-4">
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+<div>
+<h2 class="text-headline-xl font-headline-xl text-on-surface">Data Centre Overview</h2>
+<p class="text-body-lg text-on-surface-variant">Real-time thermal envelope and AI-driven cooling telemetry for Bengaluru DC-01.</p>
+</div>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 bg-surface border border-outline-variant rounded text-body-sm font-headline-sm hover:bg-surface-container transition-colors flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm">refresh</span>
+<span>Sync Telemetry</span>
+</button>
+<button class="px-3 py-1.5 bg-primary-container text-on-primary-container rounded text-body-sm font-headline-sm hover:opacity-90 transition-opacity flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm">tune</span>
+<span>Optimization Mode: AI Auto</span>
+</button>
+</div>
+</div>
+<!-- COMPACT KPI METRICS BAR -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+<div class="bg-surface-container-lowest p-4 rounded border border-outline-variant shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant mb-2">
+<span class="text-body-sm font-label-md uppercase tracking-wider">Total IT Power</span>
+<span class="material-symbols-outlined text-primary">bolt</span>
+</div>
+<div>
+<div class="text-headline-lg font-headline-lg">428 kW</div>
+<div class="text-body-sm text-emerald-600 flex items-center gap-1 mt-1">
+<span class="material-symbols-outlined text-xs">trending_up</span>
+<span>+4.2% vs prev hour</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-4 rounded border border-outline-variant shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant mb-2">
+<span class="text-body-sm font-label-md uppercase tracking-wider">Cooling Power</span>
+<span class="material-symbols-outlined text-primary">ac_unit</span>
+</div>
+<div>
+<div class="text-headline-lg font-headline-lg">186 kW</div>
+<div class="text-body-sm text-on-surface-variant mt-1">
+<span>43.4% of total load</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-4 rounded border border-outline-variant shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant mb-2">
+<span class="text-body-sm font-label-md uppercase tracking-wider">Avg Rack Temp</span>
+<span class="material-symbols-outlined text-tertiary">thermostat</span>
+</div>
+<div>
+<div class="text-headline-lg font-headline-lg">24.8°C</div>
+<div class="text-body-sm text-emerald-600 flex items-center gap-1 mt-1">
+<span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+<span>Normal Operating State</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-4 rounded border border-outline-variant shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant mb-2">
+<span class="text-body-sm font-label-md uppercase tracking-wider">Cooling Efficiency</span>
+<span class="material-symbols-outlined text-primary">speed</span>
+</div>
+<div>
+<div class="text-headline-lg font-headline-lg">1.43 PUE</div>
+<div class="text-body-sm text-emerald-600 flex items-center gap-1 mt-1">
+<span class="material-symbols-outlined text-xs">trending_down</span>
+<span>-0.05 optimized</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-4 rounded border border-outline-variant shadow-sm flex flex-col justify-between sm:col-span-2 lg:col-span-1">
+<div class="flex items-center justify-between text-on-surface-variant mb-2">
+<span class="text-body-sm font-label-md uppercase tracking-wider">Energy Saved Today</span>
+<span class="material-symbols-outlined text-tertiary">eco</span>
+</div>
+<div>
+<div class="text-headline-lg font-headline-lg text-tertiary">12.6 kWh</div>
+<div class="text-body-sm text-on-surface-variant mt-1">
+<span>AI dynamic modulation</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- MAIN GRID SECTION (Racks + Analytics) -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<!-- LIVE RACK MONITORING GRID (2 cols) -->
+<div class="lg:col-span-2 bg-surface-container-lowest p-5 rounded border border-outline-variant shadow-sm flex flex-col" id="monitoring">
+<div class="flex items-center justify-between mb-4">
+<div>
+<h3 class="text-headline-md font-headline-md">Live Rack Monitoring Grid</h3>
+<p class="text-body-sm text-on-surface-variant">Thermal zone telemetry across 12 high-density server racks</p>
+</div>
+<div class="flex items-center gap-3">
+<div class="flex items-center gap-1 text-body-sm"><span class="w-3 h-3 rounded bg-emerald-500"></span> Normal</div>
+<div class="flex items-center gap-1 text-body-sm"><span class="w-3 h-3 rounded bg-amber-500"></span> Warning</div>
+<div class="flex items-center gap-1 text-body-sm"><span class="w-3 h-3 rounded bg-red-500"></span> Critical</div>
+</div>
+</div>
+<!-- 4x3 Grid of Racks -->
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-1" id="rack-grid">
+<!-- Rack 01 -->
+<div class="p-3 rounded border border-outline-variant bg-surface hover:border-primary cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R01', '24.2°C', '34 kW', 'Optimal', 'Normal', '12kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R01</span><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span></div>
+<div class="my-2"><div class="text-headline-md">24.2°C</div><div class="text-body-sm text-on-surface-variant">34 kW / 88% Load</div></div>
+<div class="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 rounded w-fit">Airflow Normal</div>
+</div>
+<!-- Rack 02 -->
+<div class="p-3 rounded border border-amber-300 bg-amber-50/30 hover:border-amber-500 cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R02', '26.8°C', '41 kW', 'Elevated', 'Warning', '18kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R02</span><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span></div>
+<div class="my-2"><div class="text-headline-md text-amber-700">26.8°C</div><div class="text-body-sm text-on-surface-variant">41 kW / 95% Load</div></div>
+<div class="text-[11px] text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded w-fit">Warning: Heat pocket</div>
+</div>
+<!-- Rack 03 -->
+<div class="p-3 rounded border border-outline-variant bg-surface hover:border-primary cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R03', '23.5°C', '28 kW', 'Optimal', 'Normal', '10kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R03</span><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span></div>
+<div class="my-2"><div class="text-headline-md">23.5°C</div><div class="text-body-sm text-on-surface-variant">28 kW / 72% Load</div></div>
+<div class="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 rounded w-fit">Airflow Normal</div>
+</div>
+<!-- Rack 04 -->
+<div class="p-3 rounded border border-red-300 bg-red-50/30 hover:border-red-500 cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R04', '28.9°C', '48 kW', 'Critical', 'Critical', '22kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R04</span><span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping"></span></div>
+<div class="my-2"><div class="text-headline-md text-red-600">28.9°C</div><div class="text-body-sm text-on-surface-variant">48 kW / 99% Load</div></div>
+<div class="text-[11px] text-red-600 bg-red-100 px-1.5 py-0.5 rounded w-fit">Critical Hotspot</div>
+</div>
+<!-- Rack 05 -->
+<div class="p-3 rounded border border-outline-variant bg-surface hover:border-primary cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R05', '24.1°C', '30 kW', 'Optimal', 'Normal', '11kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R05</span><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span></div>
+<div class="my-2"><div class="text-headline-md">24.1°C</div><div class="text-body-sm text-on-surface-variant">30 kW / 75% Load</div></div>
+<div class="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 rounded w-fit">Airflow Normal</div>
+</div>
+<!-- Rack 06 -->
+<div class="p-3 rounded border border-outline-variant bg-surface hover:border-primary cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R06', '24.9°C', '32 kW', 'Optimal', 'Normal', '12kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R06</span><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span></div>
+<div class="my-2"><div class="text-headline-md">24.9°C</div><div class="text-body-sm text-on-surface-variant">32 kW / 80% Load</div></div>
+<div class="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 rounded w-fit">Airflow Normal</div>
+</div>
+<!-- Rack 07 -->
+<div class="p-3 rounded border border-red-300 bg-red-50/30 hover:border-red-500 cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R07', '29.2°C', '49 kW', 'Critical', 'Critical', '24kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R07</span><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span></div>
+<div class="my-2"><div class="text-headline-md text-red-600">29.2°C</div><div class="text-body-sm text-on-surface-variant">49 kW / 100% Load</div></div>
+<div class="text-[11px] text-red-600 bg-red-100 px-1.5 py-0.5 rounded w-fit">Critical Hotspot</div>
+</div>
+<!-- Rack 08 -->
+<div class="p-3 rounded border border-outline-variant bg-surface hover:border-primary cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R08', '25.0°C', '35 kW', 'Optimal', 'Normal', '13kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R08</span><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span></div>
+<div class="my-2"><div class="text-headline-md">25.0°C</div><div class="text-body-sm text-on-surface-variant">35 kW / 85% Load</div></div>
+<div class="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 rounded w-fit">Airflow Normal</div>
+</div>
+<!-- Rack 09 -->
+<div class="p-3 rounded border border-outline-variant bg-surface hover:border-primary cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R09', '23.8°C', '27 kW', 'Optimal', 'Normal', '10kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R09</span><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span></div>
+<div class="my-2"><div class="text-headline-md">23.8°C</div><div class="text-body-sm text-on-surface-variant">27 kW / 70% Load</div></div>
+<div class="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 rounded w-fit">Airflow Normal</div>
+</div>
+<!-- Rack 10 -->
+<div class="p-3 rounded border border-outline-variant bg-surface hover:border-primary cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R10', '25.4°C', '36 kW', 'Optimal', 'Normal', '14kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R10</span><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span></div>
+<div class="my-2"><div class="text-headline-md">25.4°C</div><div class="text-body-sm text-on-surface-variant">36 kW / 89% Load</div></div>
+<div class="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 rounded w-fit">Airflow Normal</div>
+</div>
+<!-- Rack 11 -->
+<div class="p-3 rounded border border-outline-variant bg-surface hover:border-primary cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R11', '23.1°C', '26 kW', 'Optimal', 'Normal', '9kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R11</span><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span></div>
+<div class="my-2"><div class="text-headline-md">23.1°C</div><div class="text-body-sm text-on-surface-variant">26 kW / 65% Load</div></div>
+<div class="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 rounded w-fit">Airflow Normal</div>
+</div>
+<!-- Rack 12 -->
+<div class="p-3 rounded border border-outline-variant bg-surface hover:border-primary cursor-pointer transition-all flex flex-col justify-between" onclick="selectRack('R12', '24.5°C', '31 kW', 'Optimal', 'Normal', '12kW')">
+<div class="flex justify-between items-center"><span class="font-headline-sm text-on-surface">R12</span><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span></div>
+<div class="my-2"><div class="text-headline-md">24.5°C</div><div class="text-body-sm text-on-surface-variant">31 kW / 78% Load</div></div>
+<div class="text-[11px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 rounded w-fit">Airflow Normal</div>
+</div>
+</div>
+<div class="mt-4 pt-3 border-t border-outline-variant flex items-center justify-between text-body-sm text-on-surface-variant">
+<span>Click any rack to inspect telemetry stream & tile controller</span>
+<span class="text-primary font-headline-sm cursor-pointer" onclick="selectRack('R04', '28.9°C', '48 kW', 'Critical', 'Critical', '22kW')">Inspect Hotspot R04 →</span>
+</div>
+</div>
+<!-- RACK DETAIL DRAWER / INSPECTOR PANEL -->
+<div class="bg-surface-container-lowest p-5 rounded border border-outline-variant shadow-sm flex flex-col justify-between" id="rack-inspector">
+<div>
+<div class="flex items-center justify-between pb-3 border-b border-outline-variant mb-4">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">dns</span>
+<h3 class="text-headline-md font-headline-md" id="insp-title">Rack R04 Telemetry</h3>
+</div>
+<span class="px-2 py-0.5 bg-red-100 text-red-700 text-body-sm font-headline-sm rounded" id="insp-status">Critical</span>
+</div>
+<div class="space-y-4">
+<div class="grid grid-cols-2 gap-3">
+<div class="p-3 bg-surface rounded border border-outline-variant">
+<span class="text-body-sm text-on-surface-variant">Inlet Temp</span>
+<div class="text-headline-md text-red-600 mt-1" id="insp-temp">28.9°C</div>
+</div>
+<div class="p-3 bg-surface rounded border border-outline-variant">
+<span class="text-body-sm text-on-surface-variant">Power Draw</span>
+<div class="text-headline-md mt-1" id="insp-power">48 kW</div>
+</div>
+</div>
+<div class="p-3 bg-surface rounded border border-outline-variant space-y-2">
+<div class="flex justify-between text-body-sm">
+<span class="text-on-surface-variant">Cooling CFM Output:</span>
+<span class="font-headline-sm" id="insp-cooling">22kW</span>
+</div>
+<div class="flex justify-between text-body-sm">
+<span class="text-on-surface-variant">Fan Speed:</span>
+<span class="font-headline-sm text-red-600">98% (Max Capacity)</span>
+</div>
+<div class="flex justify-between text-body-sm">
+<span class="text-on-surface-variant">Thermal Condition:</span>
+<span class="font-headline-sm text-red-600" id="insp-condition">Critical Hotspot Detected</span>
+</div>
+</div>
+<div class="space-y-2">
+<span class="text-body-sm font-headline-sm text-on-surface">AI Recommended Action</span>
+<p class="text-body-sm text-on-surface-variant bg-primary-fixed/30 p-3 rounded border border-primary/20">
+                  CRAC unit #03 is underperforming relative to server density. Increase airflow blower output by +15% or reroute compute workloads to Rack R11.
+                </p>
+</div>
+</div>
+</div>
+<div class="pt-4 mt-4 border-t border-outline-variant flex gap-2">
+<button class="flex-1 py-2 bg-primary text-on-primary rounded text-body-md font-headline-sm hover:opacity-90 transition-opacity" onclick="applyMitigation()">
+              Apply AI Fix
+            </button>
+<button class="px-4 py-2 bg-surface border border-outline-variant rounded text-body-md hover:bg-surface-container transition-colors" onclick="dismissInspector()">
+              Reset
+            </button>
+</div>
+</div>
+</div>
+<!-- TEMPERATURE & ENERGY TRENDS (Time-series analytics chart) -->
+<section class="bg-surface-container-lowest p-5 rounded border border-outline-variant shadow-sm space-y-4" id="analytics">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+<div>
+<h3 class="text-headline-md font-headline-md">Temperature & Energy Trends (24h)</h3>
+<p class="text-body-sm text-on-surface-variant">Comparative metrics across IT Load, Cooling Consumption, and Average Inlet Temp</p>
+</div>
+<div class="flex items-center gap-1 bg-surface p-1 rounded border border-outline-variant">
+<button class="px-3 py-1 rounded text-body-sm hover:bg-surface-container transition-colors" id="btn-1h" onclick="setTimeRange('1h')">1h</button>
+<button class="px-3 py-1 rounded text-body-sm hover:bg-surface-container transition-colors" id="btn-6h" onclick="setTimeRange('6h')">6h</button>
+<button class="px-3 py-1 rounded text-body-sm bg-primary text-on-primary font-headline-sm transition-colors" id="btn-24h" onclick="setTimeRange('24h')">24h</button>
+<button class="px-3 py-1 rounded text-body-sm hover:bg-surface-container transition-colors" id="btn-7d" onclick="setTimeRange('7d')">7d</button>
+</div>
+</div>
+<!-- Simulated SVG Chart Container -->
+<div class="h-64 w-full bg-surface rounded border border-outline-variant p-4 relative flex flex-col justify-between">
+<div class="flex justify-between text-body-sm text-on-surface-variant">
+<span>Peak: 450 kW / 31°C</span>
+<span class="flex items-center gap-4">
+<span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-primary"></span> IT Power (kW)</span>
+<span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-tertiary"></span> Cooling (kW)</span>
+<span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-amber-500"></span> Temp (°C)</span>
+</span>
+</div>
+<!-- Chart visual waves using CSS gradients & flex -->
+<div class="relative h-40 w-full flex items-end gap-1 overflow-hidden">
+<div class="absolute inset-0 flex items-center justify-between pointer-events-none opacity-20">
+<div class="w-full border-t border-outline border-dashed"></div>
+</div>
+<!-- Bars representing 24hr timeline -->
+<div class="flex-1 bg-primary/40 hover:bg-primary transition-all rounded-t h-[40%] relative group"></div>
+<div class="flex-1 bg-primary/50 hover:bg-primary transition-all rounded-t h-[45%] relative group"></div>
+<div class="flex-1 bg-primary/60 hover:bg-primary transition-all rounded-t h-[50%] relative group"></div>
+<div class="flex-1 bg-primary/55 hover:bg-primary transition-all rounded-t h-[48%] relative group"></div>
+<div class="flex-1 bg-primary/70 hover:bg-primary transition-all rounded-t h-[60%] relative group"></div>
+<div class="flex-1 bg-primary/80 hover:bg-primary transition-all rounded-t h-[75%] relative group"></div>
+<div class="flex-1 bg-primary/90 hover:bg-primary transition-all rounded-t h-[85%] relative group"></div>
+<div class="flex-1 bg-primary transition-all rounded-t h-[90%] relative group"></div>
+<div class="flex-1 bg-primary/85 hover:bg-primary transition-all rounded-t h-[82%] relative group"></div>
+<div class="flex-1 bg-primary/75 hover:bg-primary transition-all rounded-t h-[70%] relative group"></div>
+<div class="flex-1 bg-primary/65 hover:bg-primary transition-all rounded-t h-[60%] relative group"></div>
+<div class="flex-1 bg-primary/60 hover:bg-primary transition-all rounded-t h-[55%] relative group"></div>
+<div class="flex-1 bg-primary/70 hover:bg-primary transition-all rounded-t h-[65%] relative group"></div>
+<div class="flex-1 bg-primary/90 hover:bg-primary transition-all rounded-t h-[88%] relative group"></div>
+<div class="flex-1 bg-primary transition-all rounded-t h-[95%] relative group"></div>
+<div class="flex-1 bg-primary/95 hover:bg-primary transition-all rounded-t h-[92%] relative group"></div>
+<div class="flex-1 bg-primary/80 hover:bg-primary transition-all rounded-t h-[78%] relative group"></div>
+<div class="flex-1 bg-primary/70 hover:bg-primary transition-all rounded-t h-[68%] relative group"></div>
+<div class="flex-1 bg-primary/60 hover:bg-primary transition-all rounded-t h-[58%] relative group"></div>
+<div class="flex-1 bg-primary/50 hover:bg-primary transition-all rounded-t h-[50%] relative group"></div>
+<div class="flex-1 bg-primary/60 hover:bg-primary transition-all rounded-t h-[62%] relative group"></div>
+<div class="flex-1 bg-primary/75 hover:bg-primary transition-all rounded-t h-[74%] relative group"></div>
+<div class="flex-1 bg-primary/85 hover:bg-primary transition-all rounded-t h-[84%] relative group"></div>
+<div class="flex-1 bg-primary/70 hover:bg-primary transition-all rounded-t h-[65%] relative group"></div>
+</div>
+<div class="flex justify-between text-[11px] text-on-surface-variant">
+<span>00:00 UTC</span>
+<span>06:00 UTC</span>
+<span>12:00 UTC</span>
+<span>18:00 UTC</span>
+<span>Now</span>
+</div>
+</div>
+</section>
+<!-- BOTTOM GRID: Predictions, Recommendations, Alerts -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<!-- THERMAL HOTSPOT PREDICTION -->
+<section class="bg-surface-container-lowest p-5 rounded border border-outline-variant shadow-sm flex flex-col justify-between space-y-4" id="predictions">
+<div>
+<div class="flex items-center justify-between mb-3">
+<h3 class="text-headline-md font-headline-md">Thermal Hotspot Prediction</h3>
+<span class="px-2 py-0.5 bg-primary-container text-on-primary-container text-body-sm font-headline-sm rounded">30-min Horizon</span>
+</div>
+<p class="text-body-sm text-on-surface-variant mb-4">Machine learning extrapolation of inlet temperature shifts based on current workload ramps.</p>
+<div class="space-y-3">
+<div class="p-3 bg-surface rounded border border-outline-variant flex items-center justify-between">
+<div>
+<div class="flex items-center gap-2">
+<span class="font-headline-sm">Rack R04</span>
+<span class="text-xs text-red-600 bg-red-100 px-1.5 py-0.5 rounded">High Risk</span>
+</div>
+<div class="text-body-sm text-on-surface-variant mt-1">25.2°C → <strong class="text-red-600">27.1°C</strong></div>
+</div>
+<div class="text-right">
+<span class="text-body-sm text-on-surface-variant">Confidence</span>
+<div class="font-headline-sm text-emerald-600">94.2%</div>
+</div>
+</div>
+<div class="p-3 bg-surface rounded border border-outline-variant flex items-center justify-between">
+<div>
+<div class="flex items-center gap-2">
+<span class="font-headline-sm">Rack R07</span>
+<span class="text-xs text-red-600 bg-red-100 px-1.5 py-0.5 rounded">Critical</span>
+</div>
+<div class="text-body-sm text-on-surface-variant mt-1">28.4°C → <strong class="text-red-600">31.2°C</strong></div>
+</div>
+<div class="text-right">
+<span class="text-body-sm text-on-surface-variant">Confidence</span>
+<div class="font-headline-sm text-emerald-600">98.7%</div>
+</div>
+</div>
+<div class="p-3 bg-surface rounded border border-outline-variant flex items-center justify-between">
+<div>
+<div class="flex items-center gap-2">
+<span class="font-headline-sm">Rack R11</span>
+<span class="text-xs text-emerald-600 bg-emerald-100 px-1.5 py-0.5 rounded">Stable</span>
+</div>
+<div class="text-body-sm text-on-surface-variant mt-1">23.1°C → <strong class="text-emerald-600">23.8°C</strong></div>
+</div>
+<div class="text-right">
+<span class="text-body-sm text-on-surface-variant">Confidence</span>
+<div class="font-headline-sm text-emerald-600">91.5%</div>
+</div>
+</div>
+</div>
+</div>
+<button class="w-full py-2 bg-surface border border-outline-variant rounded text-body-sm font-headline-sm hover:bg-surface-container transition-colors">
+            View Full Prediction Matrix
+          </button>
+</section>
+<!-- INTELLIGENT COOLING RECOMMENDATIONS -->
+<section class="bg-surface-container-lowest p-5 rounded border border-outline-variant shadow-sm flex flex-col justify-between space-y-4" id="recommendations">
+<div>
+<div class="flex items-center justify-between mb-3">
+<h3 class="text-headline-md font-headline-md">Cooling AI Recommendations</h3>
+<span class="material-symbols-outlined text-primary">smart_toy</span>
+</div>
+<p class="text-body-sm text-on-surface-variant mb-4">Automated remediation plans to balance PUE and prevent thermal throttling.</p>
+<div class="space-y-3">
+<div class="p-3 bg-surface rounded border border-outline-variant space-y-2">
+<div class="flex justify-between items-center">
+<span class="font-headline-sm text-on-surface">Rec 01: Reduce Cooling R02</span>
+<span class="text-xs text-emerald-600 bg-emerald-100 px-1.5 py-0.5 rounded">Save 4.2 kW</span>
+</div>
+<p class="text-body-sm text-on-surface-variant">Over-provisioned airflow detected. Lower CRAC-02 fan speed by 10% to optimize energy consumption.</p>
+<button class="w-full py-1 bg-primary text-on-primary rounded text-body-sm font-headline-sm hover:opacity-90" onclick="executeRec(1)">Execute Rec 01</button>
+</div>
+<div class="p-3 bg-surface rounded border border-outline-variant space-y-2">
+<div class="flex justify-between items-center">
+<span class="font-headline-sm text-red-600">Rec 02: Boost Cooling R07</span>
+<span class="text-xs text-red-600 bg-red-100 px-1.5 py-0.5 rounded">High Priority</span>
+</div>
+<p class="text-body-sm text-on-surface-variant">Thermal runaway risk. Immediately redirect chilled water flow from CRAC-04 to Rack R07.</p>
+<button class="w-full py-1 bg-red-600 text-white rounded text-body-sm font-headline-sm hover:opacity-90" onclick="executeRec(2)">Execute Emergency Rec 02</button>
+</div>
+</div>
+</div>
+<button class="w-full py-2 bg-surface border border-outline-variant rounded text-body-sm font-headline-sm hover:bg-surface-container transition-colors">
+            Configure AI Autonomy Rules
+          </button>
+</section>
+<!-- ALERTS & EVENTS TABLE -->
+<section class="bg-surface-container-lowest p-5 rounded border border-outline-variant shadow-sm flex flex-col justify-between space-y-4" id="alerts">
+<div>
+<div class="flex items-center justify-between mb-3">
+<h3 class="text-headline-md font-headline-md">Alerts & Events Log</h3>
+<span class="text-body-sm text-primary font-headline-sm cursor-pointer">Clear All</span>
+</div>
+<p class="text-body-sm text-on-surface-variant mb-4">Real-time syslog and telemetry exceptions.</p>
+<div class="overflow-x-auto">
+<table class="w-full text-left text-body-sm">
+<thead>
+<tr class="border-b border-outline-variant text-on-surface-variant">
+<th class="pb-2 font-label-md">Time</th>
+<th class="pb-2 font-label-md">Rack</th>
+<th class="pb-2 font-label-md">Event</th>
+<th class="pb-2 font-label-md">Severity</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/50">
+<tr>
+<td class="py-2 text-on-surface-variant">14:31:02</td>
+<td class="py-2 font-headline-sm">R07</td>
+<td class="py-2">Inlet Temp > 29°C</td>
+<td class="py-2"><span class="text-xs text-red-600 bg-red-100 px-1.5 py-0.5 rounded">Critical</span></td>
+</tr>
+<tr>
+<td class="py-2 text-on-surface-variant">14:28:15</td>
+<td class="py-2 font-headline-sm">R04</td>
+<td class="py-2">Fan speed maxed</td>
+<td class="py-2"><span class="text-xs text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded">Warning</span></td>
+</tr>
+<tr>
+<td class="py-2 text-on-surface-variant">14:15:00</td>
+<td class="py-2 font-headline-sm">DC-01</td>
+<td class="py-2">PUE optimized to 1.43</td>
+<td class="py-2"><span class="text-xs text-emerald-600 bg-emerald-100 px-1.5 py-0.5 rounded">Info</span></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<button class="w-full py-2 bg-surface border border-outline-variant rounded text-body-sm font-headline-sm hover:bg-surface-container transition-colors">
+            View Complete Audit Trail
+          </button>
+</section>
+</div>
+</main>
+<!-- FOOTER -->
+<footer class="bg-surface border-t border-outline-variant px-6 py-4 flex flex-col sm:flex-row items-center justify-between text-body-sm text-on-surface-variant">
+<div>ThermoGrid Enterprise OS v4.2.1-stable • Bengaluru DC-01 Node Cluster</div>
+<div class="flex items-center gap-4 mt-2 sm:mt-0">
+<span>Security: TLS 1.3 Active</span>
+<span>Uptime: 99.998%</span>
+</div>
+</footer>
+</div>
+<!-- JAVASCRIPT INTERACTIONS -->
+<script>
+    // Live Clock Update
+    setInterval(() => {
+      const now = new Date();
+      const timeString = now.toISOString().substr(11, 8) + ' UTC';
+      const clockEl = document.getElementById('live-clock');
+      if(clockEl) clockEl.innerText = timeString;
+    }, 1000);
+
+    // Rack Selection Interactive Drawer
+    function selectRack(id, temp, power, cooling, status, cfm) {
+      document.getElementById('insp-title').innerText = 'Rack ' + id + ' Telemetry';
+      document.getElementById('insp-temp').innerText = temp;
+      document.getElementById('insp-power').innerText = power;
+      document.getElementById('insp-cooling').innerText = cfm;
+      
+      const statusEl = document.getElementById('insp-status');
+      const conditionEl = document.getElementById('insp-condition');
+      
+      statusEl.innerText = status;
+      if(status === 'Critical') {
+        statusEl.className = 'px-2 py-0.5 bg-red-100 text-red-700 text-body-sm font-headline-sm rounded';
+        conditionEl.innerText = 'Critical Hotspot Detected';
+        conditionEl.className = 'font-headline-sm text-red-600';
+      } else if(status === 'Warning') {
+        statusEl.className = 'px-2 py-0.5 bg-amber-100 text-amber-700 text-body-sm font-headline-sm rounded';
+        conditionEl.innerText = 'Elevated Heat Pocket';
+        conditionEl.className = 'font-headline-sm text-amber-600';
+      } else {
+        statusEl.className = 'px-2 py-0.5 bg-emerald-100 text-emerald-700 text-body-sm font-headline-sm rounded';
+        conditionEl.innerText = 'Optimal Airflow';
+        conditionEl.className = 'font-headline-sm text-emerald-600';
+      }
+    }
+
+    // Time Range Selector
+    function setTimeRange(range) {
+      ['1h', '6h', '24h', '7d'].forEach(r => {
+        const btn = document.getElementById('btn-' + r);
+        if(btn) {
+          if(r === range) {
+            btn.className = 'px-3 py-1 rounded text-body-sm bg-primary text-on-primary font-headline-sm transition-colors';
+          } else {
+            btn.className = 'px-3 py-1 rounded text-body-sm hover:bg-surface-container transition-colors';
+          }
+        }
+      });
+    }
+
+    // Diagnostics / AI Actions
+    function triggerDiagnostics() {
+      alert('ThermoGrid AI Diagnostics initiated successfully across all 12 server racks. PUE recalculation in progress.');
+    }
+
+    function applyMitigation() {
+      alert('AI Mitigation routine deployed to Rack R04. CRAC blower output adjusted.');
+    }
+
+    function executeRec(id) {
+      alert('Cooling Recommendation ' + id + ' successfully dispatched to DC-01 infrastructure controller.');
+    }
+
+    function dismissInspector() {
+      selectRack('R01', '24.2°C', '34 kW', 'Optimal', 'Normal', '12kW');
+    }
+  </script>
+</body></html>

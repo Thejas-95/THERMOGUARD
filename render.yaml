@@ -1,0 +1,23 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> select this repo.
+services:
+  - type: web
+    name: thermoguard-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: CORS_ORIGINS
+        value: https://thermoguard.web.app,https://thermoguard.firebaseapp.com,http://localhost:5173
+      - key: DB_PATH
+        value: /tmp/thermoguard.db
+      - key: LOG_LEVEL
+        value: INFO
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: ASSISTANT_MAX_REQUESTS_PER_MIN
+        value: "20"
+      # Secret: set in the Render dashboard (comma-separated, e.g. 5 keys). Never commit keys.
+      - key: GEMINI_API_KEYS
+        sync: false

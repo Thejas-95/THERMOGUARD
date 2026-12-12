@@ -22,6 +22,7 @@ os.environ.setdefault("TOPOLOGY_FILE", str(Path(tempfile.mkdtemp()) / "absent-to
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.config import Settings  # noqa: E402
+from app.llm import GeminiKeyPool  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 
@@ -34,7 +35,7 @@ def real_df() -> pd.DataFrame:
 def make_client(tmp_path: Path) -> Callable[..., TestClient]:
     """Build an app on the real CSV, or on a subset of its real rows, with optional config overrides."""
 
-    def _make(rows: pd.DataFrame | None = None, overrides: dict | None = None) -> TestClient:
+    def _make(rows: pd.DataFrame | None = None, overrides: dict | None = None, gemini: GeminiKeyPool | None = None) -> TestClient:
         data_file = REAL_CSV
         if rows is not None:
             data_file = tmp_path / "ecodc_sample_server_data.csv"
@@ -53,7 +54,8 @@ def make_client(tmp_path: Path) -> Callable[..., TestClient]:
             db_path=tmp_path / f"test-{len(list(tmp_path.glob('*.db')))}.db",
             cors_origins=["http://localhost:5173"],
         )
-        return TestClient(create_app(settings))
+        # Never use real keys from .env in tests: default to an empty pool.
+        return TestClient(create_app(settings, gemini=gemini if gemini is not None else GeminiKeyPool(keys=[])))
 
     return _make
 

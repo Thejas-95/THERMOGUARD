@@ -1,0 +1,79 @@
+import { api } from "../api.js";
+import { lineChart, SERIES, THRESHOLD } from "../charts.js";
+import { esc, icon, num, temp, signed, fmtTs, fmtTime, pageHeader, riskChip } from "../ui.js";
+
+const RISK_ORDER = { high: 0, elevated: 1, watch: 2, low: 3 };
+
+function rackCard(f, warning) {
+  if (!f.available) {
+    return `<div class="card card-pad"><div class="flex justify-between"><span class="text-headline-sm">${esc(f.rack_id)}</span>${riskChip(null)}</div><p class="mt-2 muted-note">${esc(f.reason)}</p></div>`;
+  }
+  return `<div class="card card-pad space-y-3">
+    <div class="flex items-center justify-between gap-2"><span class="text-headline-sm">${esc(f.rack_id)}</span>${riskChip(f.risk_level)}</div>
+    <div class="grid grid-cols-3 gap-2 text-body-sm">
+      <div><div class="text-on-surface-variant">Now</div><div class="font-semibold">${temp(f.current_temperature_c)}</div></div>
+      <div><div class="text-on-surface-variant">Trend</div><div class="font-semibold">${signed(f.slope_c_per_h, 2, " °C/h")}</div></div>
+      <div><div class="text-on-surface-variant">Fit</div><div class="font-semibold">R² ${num(f.r_squared, 2)} · n=${f.n_points}</div></div>
+    </div>
+    <table class="tbl"><thead><tr><th>Horizon</th><th>Target</th><th>Forecast</th><th>95% interval</th></tr></thead><tbody>
+      ${f.forecasts.map((h) => `<tr><td>+${num(h.horizon_hours, 0)} h</td><td>${fmtTime(h.target_timestamp)}</td><td class="${h.predicted_c >= warning ? "text-crit font-semibold" : ""}">${temp(h.predicted_c, 2)}</td><td>${h.lower_c === null || h.lower_c === undefined ? `<span title="${esc(h.interval_reason)}">n/a</span>` : `${num(h.lower_c, 1)} – ${num(h.upper_c, 1)} °C`}</td></tr>`).join("")}
+    </tbody></table>
+    <p class="text-body-sm text-on-surface-variant"><b class="text-on-surface">Why:</b> ${esc(f.risk_reason)}</p>
+    <ul class="list-disc pl-5 text-body-sm text-on-surface-variant">${f.explanation.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+  </div>`;
+}
+
+async function render(el, ctx) {
+  const [p, meta] = await Promise.all([api.predictions(), api.meta()]);
+  if (!ctx.isCurrent()) return;
+  const warning = meta.thresholds.warning_c;
+  const critical = meta.thresholds.critical_c;
+  const racks = [...p.racks].sort((a, b) => (RISK_ORDER[a.risk_level] ?? 9) - (RISK_ORDER[b.risk_level] ?? 9) || a.rack_id.localeCompare(b.rack_id));
+  const avail = racks.filter((r) => r.available);
+  const counts = Object.fromEntries(Object.keys(RISK_ORDER).map((k) => [k, racks.filter((r) => r.risk_level === k).length]));
+  const m = p.anomaly_model;
+
+  el.innerHTML = `
+    ${pageHeader("AI Predictions", `Short-horizon temperature forecasts and thermal anomaly detection, as of ${fmtTs(p.as_of)}.`)}
+    <div class="card card-pad border-sky-200 bg-sky-50/40 text-body-md flex gap-3">${icon("info", "text-primary")}<div>
+      <b>Model: ${esc(p.model)}.</b> ${esc(p.note)} Horizons are +${p.horizons_intervals.map((h) => num(h * p.sampling_interval_hours, 0)).join(", +")} h (multiples of the ${num(p.sampling_interval_hours, 0)} h sampling interval). A rack needs at least ${p.min_points} readings.
+    </div></div>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      ${["high", "elevated", "watch", "low"].map((k) => `<div class="card p-4"><div class="kpi-label mb-2">${k} risk</div><div class="text-headline-lg">${counts[k]}</div><div class="muted-note">racks</div></div>`).join("")}
+    </div>
+    <div class="card card-pad">
+      <div class="flex items-center justify-between flex-wrap gap-2 mb-2"><h3 class="card-title">Highest point forecast per rack</h3><span class="muted-note">Fleet avg utilization ${num(p.fleet_avg_utilization_pct, 1)}% · airflow ${num(p.fleet_avg_airflow_m_s, 2)} m/s</span></div>
+      <div class="chart-box h-64"><canvas id="p-max" role="img" aria-label="Current and forecast temperature per rack"></canvas></div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card card-pad space-y-2">
+        <h3 class="card-title">Anomaly detection</h3>
+        <div class="font-mono text-label-md">${esc(m.formula)}</div>
+        ${m.available ? `<div class="text-body-sm">n = ${m.n_samples} · R² = ${num(m.r_squared, 3)} · residual σ = ${num(m.residual_std, 3)} °C · threshold ${num(m.threshold_c, 2)} °C</div>` : `<div class="muted-note">${esc(m.reason)}</div>`}
+        ${p.anomalies_at_latest.length
+          ? p.anomalies_at_latest.map((a) => `<div class="p-3 rounded border border-violet-200 bg-violet-50/50 text-body-sm"><b>${esc(a.rack_id)}</b>: ${esc(a.message)}</div>`).join("")
+          : `<p class="muted-note">No rack is anomalous at the latest reading. Earlier anomalies are listed under Alerts &amp; Events.</p>`}
+      </div>
+      <div class="card card-pad space-y-2 text-body-sm">
+        <h3 class="card-title">How to read these forecasts</h3>
+        <ul class="list-disc pl-5 space-y-1 text-on-surface-variant">
+          <li>Risk is <b>high</b> if any forecast reaches ${critical} °C, <b>elevated</b> if it reaches ${warning} °C, <b>watch</b> if the trend rises or utilization is above the fleet average, otherwise <b>low</b>.</li>
+          <li>R² near 0 means temperature changes are not linear in time for that rack. Treat the forecast as indicative.</li>
+          <li>The 95% prediction interval widens with the horizon and reflects the scatter of the observed readings.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">${racks.map((f) => rackCard(f, warning)).join("")}</div>`;
+
+  lineChart(el.querySelector("#p-max"), {
+    labels: avail.map((r) => r.rack_id),
+    yUnit: " °C",
+    series: [
+      { label: "Latest reading", data: avail.map((r) => r.current_temperature_c), color: SERIES.s1, line: false },
+      { label: "Highest forecast", data: avail.map((r) => Math.max(...r.forecasts.map((x) => x.predicted_c))), color: SERIES.s3, line: false },
+      { label: `Warning ${warning} °C`, data: avail.map(() => warning), color: THRESHOLD.warning, dash: [6, 4], points: false },
+    ],
+  });
+}
+
+export default { render, destroy() {} };

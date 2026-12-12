@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import AsyncIterator
 
@@ -12,12 +13,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import DISCLAIMER, AppConfig, Settings
 from .data_store import DataStore
 from .ingest import FolderWatcher
-from .routers import alerts, energy, heatmap, ingest, meta, optimization, overview, predictions, racks, stream
+from .llm import GeminiKeyPool, RequestLimiter
+from .routers import alerts, assistant, energy, heatmap, ingest, meta, optimization, overview, predictions, racks, stream
 
 API_PREFIX = "/api/v1"
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, gemini: GeminiKeyPool | None = None) -> FastAPI:
     """Build the FastAPI app. The store is loaded immediately so tests can use it without a server."""
     settings = settings or Settings.from_env()
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -44,13 +46,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.store = store
+    app.state.gemini = gemini if gemini is not None else GeminiKeyPool.from_env()
+    app.state.assistant_limiter = RequestLimiter(int(os.environ.get("ASSISTANT_MAX_REQUESTS_PER_MIN", "20")))
+    logging.getLogger(__name__).info("Gemini assistant: %d key(s) configured", len(app.state.gemini.keys))
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
-    for module in (meta, overview, racks, heatmap, predictions, optimization, energy, alerts, ingest, stream):
+    for module in (meta, overview, racks, heatmap, predictions, optimization, energy, alerts, ingest, stream, assistant):
         app.include_router(module.router, prefix=API_PREFIX)
     return app
 

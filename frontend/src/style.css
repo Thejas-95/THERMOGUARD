@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .card { @apply bg-surface-container-lowest border border-outline-variant rounded-lg shadow-sm; }
+  .card-pad { @apply p-5; }
+  .card-title { @apply text-headline-md text-on-surface; }
+  .card-sub { @apply text-body-sm text-on-surface-variant; }
+  .kpi-label { @apply text-body-sm font-medium uppercase tracking-wider text-on-surface-variant; }
+  .btn { @apply inline-flex items-center gap-1.5 px-3 py-1.5 rounded border text-body-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-secondary { @apply btn bg-surface border-outline-variant text-on-surface hover:bg-surface-container; }
+  .btn-primary { @apply btn bg-primary-container border-primary-container text-on-primary-container hover:opacity-90; }
+  .chip { @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-label-sm font-semibold whitespace-nowrap; }
+  .tab { @apply px-3 py-1 text-body-sm rounded text-on-surface-variant hover:bg-surface-container; }
+  .tab-active { @apply bg-primary-container text-white hover:bg-primary-container; }
+  .input { @apply px-3 py-1.5 border border-outline-variant rounded bg-white text-body-md focus:outline-none focus:border-primary-container; }
+  .tbl { @apply w-full text-left text-body-md; }
+  .tbl th { @apply py-2 px-3 text-label-md text-on-surface-variant font-semibold border-b border-outline-variant bg-surface-container-low whitespace-nowrap; }
+  .tbl td { @apply py-2 px-3 border-b border-surface-container-high align-top; }
+  .tbl tbody tr:nth-child(even) { @apply bg-surface; }
+  .nav-link { @apply flex items-center gap-3 px-3 py-2.5 rounded text-surface-variant hover:text-surface-bright hover:bg-white/5 transition-colors border-l-4 border-transparent; }
+  .nav-link.active { @apply bg-white/10 text-primary-fixed-dim font-semibold border-primary-container; }
+  .muted-note { @apply text-body-sm text-on-surface-variant; }
+}
+
+.material-symbols-outlined { font-size: 20px; line-height: 1; vertical-align: middle; }
+.icon-sm { font-size: 16px !important; }
+.icon-xs { font-size: 14px !important; }
+.chart-box { position: relative; width: 100%; }
+.tg-tooltip-anchor { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }

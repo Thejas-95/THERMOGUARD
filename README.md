@@ -135,6 +135,7 @@ Recommendation and alert ids are deterministic: `TYPE-RACK-YYYYMMDDTHHMM` (REBAL
 | AI Predictions | `GET /predictions`, `GET /predictions/{rack_id}` |
 | Cooling Optimization | `GET /recommendations`, `POST /recommendations/{id}/acknowledge`, `POST /recommendations/{id}/dismiss`, `GET /optimization/summary` |
 | Energy Analytics | `GET /energy?range=` |
+| Ask THERMOGUARD | `POST /assistant/ask`, `GET /assistant/status` |
 | Header / notifications | `GET /alerts?limit=&since=`, `GET /alerts/unread-count`, `POST /alerts/read`, `GET /meta`, `GET /health` |
 
 ### Dashboard elements that must change
@@ -185,4 +186,77 @@ app/
   services.py      cached accessors combining the above
   routers/         meta, overview, racks, heatmap, predictions, optimization, energy, alerts, ingest, stream
 tests/             pytest suite, run against the real CSV
+```
+
+## 8. Frontend (`frontend/`)
+
+Vite + Tailwind (tokens from `DESIGN.md`) + Chart.js, no framework. It follows the design in
+`code.html` / `screen.png`, with every value read from the API. Pages: Overview, Rack Intelligence,
+Thermal Heatmap, AI Predictions, Cooling Optimization, Energy Analytics, Alerts & Events, Ask THERMOGUARD.
+
+```powershell
+cd frontend
+npm install
+npm run dev          # http://localhost:5173, uses VITE_API_BASE from .env.development
+npm run build        # production build uses .env.production (Render URL)
+```
+
+Changes from the static design, because the data cannot support the originals:
+
+| Design element | Now |
+|---|---|
+| Energy Saved Today, "-0.05 optimized", "Save 4.2 kW" | Removed. A **Racks & alerts** KPI took its place; energy page shows the best-rack benchmark as an observation |
+| "1.43 PUE" | **Partial PUE** with formula tooltip |
+| Live UTC clock, "2 min ago" | **Data as of** the latest timestamp; relative times measured from it |
+| Fan speed, CFM, CRAC units, "Apply AI Fix", "Execute Rec" | Removed. Recommendations show evidence and **Acknowledge / Dismiss** (status only) |
+| "Optimization Mode: AI Auto", "Run Diagnostics", "Export Telemetry" | Replaced by a **Recommendation-only** badge and Refresh |
+| "30-min horizon", "Confidence 94.2%" | **+1 h** horizon, **R²**, n and 95 % prediction interval |
+| 12-rack 4×3 grid, "Bengaluru DC-01", uptime/TLS footer | The 10 racks in the data; footer shows the data source and row count |
+| One chart mixing kW and °C | Two charts (temperature, power), each with its own axis |
+
+## 9. Gemini assistant (multiple API keys with automatic failover)
+
+`POST /api/v1/assistant/ask` sends Gemini a JSON snapshot of the real data (fleet KPIs, every
+rack's latest reading, forecasts, anomaly model, recommendations, recent alerts, and optionally one
+rack's history). Gemini is instructed to answer only from it. Answers are returned as text labelled
+AI-generated and are never used as data.
+
+Keys (server-side only, never in the frontend or git):
+
+```
+GEMINI_API_KEYS=key1,key2,key3,key4,key5
+```
+
+Behaviour (`app/llm.py`, tested in `tests/test_assistant.py`):
+- The current key is used until it fails. Then the **same request is retried on the next key** automatically.
+- **429 / RESOURCE_EXHAUSTED:** the key cools down for Gemini's `retryDelay` (default 60 s); 1 h when the *daily* quota is hit.
+- **Invalid or forbidden key:** the key cools down for 6 h. **5xx or network error:** 15 s, then the next key.
+- A malformed request (400 that is not a key problem) fails fast without burning the other keys.
+- If every key is cooling down, the API returns 503 with `Retry-After`.
+- `GET /api/v1/assistant/status` shows each key slot (masked to the last 4 characters), availability and cooldown.
+- `ASSISTANT_MAX_REQUESTS_PER_MIN` (default 20) limits calls per server process to protect the quotas.
+
+```bash
+curl -X POST $B/assistant/ask -H "Content-Type: application/json" -d '{"question":"Why is RACK-05 high risk?","rack_id":"RACK-05"}'
+curl $B/assistant/status
+```
+
+## 10. Deployment
+
+**Backend → Render** (`render.yaml` blueprint, Docker, free plan):
+1. Render dashboard → **New → Blueprint** → pick `sushanthns05/Thermoguard`. It creates `thermoguard-api`
+   (URL `https://thermoguard-api.onrender.com`).
+2. When prompted, set the secret `GEMINI_API_KEYS` (comma-separated).
+3. Pushes to `main` redeploy automatically. Health check: `/api/v1/health`.
+
+The free plan's disk is ephemeral and the service sleeps when idle (first request can take ~1 min).
+Ingested readings, acknowledge/dismiss and read states reset on redeploy; attach a Render disk and
+point `DB_PATH` at it to keep them.
+
+**Frontend → Firebase Hosting** (project `lakshya-2026-e5b9b`, site `thermoguard`):
+
+```powershell
+cd frontend
+npm run build
+firebase deploy --only hosting:thermoguard
 ```
