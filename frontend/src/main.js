@@ -148,11 +148,11 @@ function renderShell() {
 
 async function refreshShell() {
   try {
-    const [meta, unread, summary, open, preds, ov] = await Promise.all([
-      api.meta(), api.unreadCount(), api.optimizationSummary(), api.recommendations({ status: "open" }), api.predictions(), api.overview("1h"),
+    const [meta, unread, open, preds, ov] = await Promise.all([
+      api.meta(), api.unreadCount(), api.recommendations({ status: "open" }), api.predictions(), api.overview("1h"),
     ]);
     Object.assign(shell, {
-      meta, unread, status: summary.thermal_safety_status, pue: ov.partial_pue.value,
+      meta, unread, status: ov.system_status, pue: ov.partial_pue.value,
       badges: {
         unread: unread.unread_count,
         open: open.count,
@@ -202,12 +202,13 @@ function closeNotifications() {
 
 // ------------------------------------------------------------------ router with progress bar and page reveal
 let current = null;
-let renderToken = 0;
+let routeToken = 0;
+let tickToken = 0;
 
-function pageCtx(token, animate) {
+function pageCtx(myRoute, myTick, animate, { isTick = false } = {}) {
   return {
     refreshShell,
-    isCurrent: () => token === renderToken,
+    isCurrent: () => (isTick ? myRoute === routeToken && myTick === tickToken : myRoute === routeToken),
     animate,
     replayIntro: runIntro,
     signOut: handleSignOut,
@@ -227,21 +228,27 @@ async function route() {
   const changedPage = current !== r;
   current = r;
   const el = document.getElementById("page");
-  const token = ++renderToken;
-  if (changedPage) el.innerHTML = loading();
+  const myRoute = ++routeToken;
+  const myTick = ++tickToken;
+  let settled = false;
+  const spinTimer = changedPage ? setTimeout(() => { if (!settled && myRoute === routeToken) el.innerHTML = loading(); }, 120) : null;
   try {
-    await r.page.render(el, pageCtx(token, changedPage));
-    if (token !== renderToken) return;
+    await r.page.render(el, pageCtx(myRoute, myTick, changedPage));
+    settled = true;
+    clearTimeout(spinTimer);
+    if (myRoute !== routeToken) return;
     if (changedPage) {
       revealPage(el);
       countUp(el);
       window.scrollTo({ top: 0 });
     }
   } catch (err) {
-    if (token !== renderToken) return;
+    settled = true;
+    clearTimeout(spinTimer);
+    if (myRoute !== routeToken) return;
     console.error(err);
     el.innerHTML = errorPanel(err);
-    el.querySelector("[data-action=retry]")?.addEventListener("click", () => { refreshShell(); current = null; route(); });
+    el.querySelector("[data-action=retry]")?.addEventListener("click", () => { api.clearCache(); refreshShell(); current = null; route(); });
   }
 }
 
@@ -254,16 +261,17 @@ async function refreshPageInPlace() {
   const active = document.activeElement;
   if (active && el.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
 
-  const token = ++renderToken;
+  const myRoute = routeToken;
+  const myTick = ++tickToken;
   setChartMotion(false);
   try {
     if (typeof page.tick === "function") {
-      await page.tick(el, pageCtx(token, false));
+      await page.tick(el, pageCtx(myRoute, myTick, false, { isTick: true }));
     } else {
-      await page.render(el, pageCtx(token, false));
+      await page.render(el, pageCtx(myRoute, myTick, false, { isTick: true }));
     }
   } catch (err) {
-    if (token !== renderToken) return;
+    if (myRoute !== routeToken || myTick !== tickToken) return;
     console.error(err);
   } finally {
     setChartMotion(true);
@@ -322,6 +330,7 @@ async function start() {
   route();
   subscribe(
     async (event) => {
+      api.clearCache();
       await reloadTimeline();
       await onTick();
       toast(`New readings ingested (${event.accepted} rows). Data now as of ${fmtTs(event.as_of)}.`);

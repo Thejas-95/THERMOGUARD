@@ -6,7 +6,7 @@ import {
   recTypeChip, STATUS, isNum, toast,
 } from "../ui.js";
 
-let state = { range: "24h" };
+let state = { range: "24h", seq: 0 };
 
 /** Rack health: segmented proportion bar, big counts and a compact clickable rack grid. */
 function rackHealth(cells) {
@@ -97,13 +97,14 @@ function paintValues(el, ctx, ov, cells) {
   if (recs) recs.innerHTML = ov.top_recommendations.map(recRow).join("") || `<p class="px-4 py-6 muted-note">No rule fires at the latest reading.</p>`;
 }
 
-async function render(el, ctx) {
+async function render(el, ctx, force = false) {
+  const mySeq = ++state.seq;
   const [ov, heat, fullOv] = await Promise.all([
-    api.overview(state.range),
+    api.overview(state.range, true, force),
     api.heatmap(),
-    api.overview(state.range, false),
+    api.overview(state.range, false, force),
   ]);
-  if (!ctx.isCurrent()) return;
+  if (!ctx.isCurrent() || mySeq !== state.seq) return;
   const ts = fullOv.time_series;
 
   destroyCharts(el);
@@ -159,16 +160,17 @@ async function render(el, ctx) {
   lineChart(el.querySelector("#c-it"), { labels, yUnit: " kW", series: [{ label: "IT power", data: ts.map((p) => p.it_power_kw), color: SERIES.s1, fill: "origin" }] });
   lineChart(el.querySelector("#c-cool"), { labels, yUnit: " kW", series: [{ label: "Cooling power", data: ts.map((p) => p.cooling_power_kw), color: SERIES.s1, fill: "origin" }] });
 
-  const rerender = () => { render(el, ctx).catch((e) => toast(e.message, "error")); };
-  el.querySelectorAll("[data-range]").forEach((b) => b.addEventListener("click", () => { state.range = b.dataset.range; rerender(); }));
-  el.querySelector("[data-action=refresh]").addEventListener("click", () => { ctx.refreshShell(); tick(el, ctx).catch((e) => toast(e.message, "error")); });
+  const rerender = (force = false) => { render(el, ctx, force).catch((e) => toast(e.message, "error")); };
+  el.querySelectorAll("[data-range]").forEach((b) => b.addEventListener("click", () => { state.range = b.dataset.range; rerender(false); }));
+  el.querySelector("[data-action=refresh]").addEventListener("click", () => { api.clearCache(); ctx.refreshShell(); rerender(true); });
 }
 
 /** Replay step: update KPI figures, rack grid, alerts, and recommendations in place while keeping charts static. */
 async function tick(el, ctx) {
   if (!el.querySelector("#ov-hero") || !el.querySelector("#c-temp")) return render(el, ctx);
+  const mySeq = state.seq;
   const [ov, heat] = await Promise.all([api.overview(state.range), api.heatmap()]);
-  if (!ctx.isCurrent()) return;
+  if (!ctx.isCurrent() || mySeq !== state.seq) return;
   paintValues(el, ctx, ov, heat.cells);
 }
 
