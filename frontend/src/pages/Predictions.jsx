@@ -41,7 +41,7 @@ export default function Predictions() {
         {horizonCounts.map((c) => (
           <div key={c.h} className="flex flex-col gap-2 border-b border-paper/10 py-6 last:border-0 md:border-0 md:px-6 md:first:pl-0">
             <dt className="font-mono text-[11px] uppercase tracking-[0.2em] text-steel">Next {c.h} minutes · peak</dt>
-            <dd className={`text-6xl font-semibold tabular-nums tracking-[-0.05em] ${TONE[classify(c.peak, thresholds)]}`}>
+            <dd className={`text-5xl font-semibold tabular-nums tracking-[-0.04em] ${TONE[classify(c.peak, thresholds)]}`}>
               {c.peak.toFixed(1)}
               <span className="text-lg font-medium tracking-normal text-steel">°C</span>
             </dd>

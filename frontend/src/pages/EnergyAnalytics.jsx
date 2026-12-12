@@ -41,7 +41,7 @@ export default function EnergyAnalytics() {
       <div className="grid gap-10 border-y border-paper/10 py-10 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
         <div className="flex flex-col gap-3">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-steel">Estimated cooling energy saved</p>
-          <p className="flex items-baseline gap-3 text-[clamp(4rem,10vw,9rem)] font-semibold leading-none tracking-[-0.06em] text-electric">
+          <p className="flex items-baseline gap-3 text-[clamp(2.75rem,5.5vw,5rem)] font-semibold leading-none tracking-[-0.05em] text-electric">
             <CountUp value={saved} decimals={meta.decimals} />
             <span className="text-xl font-medium tracking-normal text-steel">{meta.unit}</span>
           </p>

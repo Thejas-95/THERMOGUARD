@@ -13,7 +13,7 @@ function HeroMetric({ label, value, decimals = 0, unit, note }) {
   return (
     <div className="flex flex-col gap-2 border-t border-paper/15 pt-4">
       <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-steel">{label}</p>
-      <p className="flex items-baseline gap-2 text-[clamp(3rem,7vw,6.5rem)] font-semibold leading-none tracking-[-0.06em]">
+      <p className="flex items-baseline gap-2 text-[clamp(2.25rem,4.5vw,4.25rem)] font-semibold leading-none tracking-[-0.05em]">
         <CountUp value={value} decimals={decimals} />
         {unit && <span className="text-lg font-medium tracking-normal text-steel">{unit}</span>}
       </p>
@@ -26,7 +26,7 @@ function SecondaryMetric({ label, value, decimals = 0, unit, tone = '' }) {
   return (
     <div className="flex flex-col gap-1 py-4">
       <dt className="font-mono text-[10px] uppercase tracking-[0.2em] text-steel">{label}</dt>
-      <dd className={`flex items-baseline gap-1 text-3xl font-semibold tracking-tight ${tone}`}>
+      <dd className={`flex items-baseline gap-1 text-2xl font-semibold tracking-tight ${tone}`}>
         <CountUp value={value} decimals={decimals} />
         {unit && <span className="text-sm font-medium text-steel">{unit}</span>}
       </dd>
@@ -87,7 +87,7 @@ export default function Overview() {
     <div className="flex flex-col gap-14 lg:gap-20">
       <header className="flex flex-col gap-10">
         <Eyebrow>Data centre operations / DC-01</Eyebrow>
-        <h1 className="text-balance text-[clamp(2.75rem,7.4vw,7.5rem)] font-extrabold uppercase leading-[0.9] tracking-[-0.045em]">
+        <h1 className="text-balance text-[clamp(2rem,4.5vw,4.25rem)] font-extrabold uppercase leading-[0.94] tracking-[-0.04em]">
           Cooling intelligence.
           <br />
           <span className="text-electric">Without compromising safety.</span>

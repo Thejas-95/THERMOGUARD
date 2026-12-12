@@ -39,4 +39,5 @@ export const telemetryApi = {
   decideRecommendation: (id, decision) => request('POST', '/telemetry/recommendations/decide', { body: { id, decision }, timeoutMs: 5000 }),
   resetRecommendations: () => request('POST', '/telemetry/recommendations/reset', { timeoutMs: 5000 }),
   markAlertsRead: (body) => request('POST', '/telemetry/alerts/read', { body, timeoutMs: 5000 }),
+  login: (email, password, timeoutMs = 3000) => request('POST', '/auth/login', { body: { email, password }, timeoutMs }),
 }

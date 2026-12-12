@@ -39,7 +39,7 @@ export function PageHeader({ eyebrow, title, description, actions }) {
     <header className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
       <div className="flex max-w-4xl flex-col gap-5">
         <Eyebrow>{eyebrow}</Eyebrow>
-        <h1 className="text-balance text-[clamp(2.4rem,5.6vw,5.25rem)] font-extrabold uppercase leading-[0.92] tracking-[-0.035em]">
+        <h1 className="text-balance text-[clamp(1.85rem,3.6vw,3.35rem)] font-extrabold uppercase leading-[0.95] tracking-[-0.03em]">
           {title}
         </h1>
         {description && <p className="max-w-2xl text-pretty leading-relaxed text-steel">{description}</p>}

@@ -57,7 +57,7 @@ export default function CoolingOptimization() {
         ].map((m) => (
           <div key={m.label} className="flex flex-col gap-2 border-b border-paper/10 py-6 last:border-0 md:border-0 md:px-6 md:first:pl-0">
             <dt className="font-mono text-[11px] uppercase tracking-[0.2em] text-steel">{m.label}</dt>
-            <dd className={`flex items-baseline gap-2 text-[clamp(3rem,6vw,5.5rem)] font-semibold leading-none tracking-[-0.05em] ${m.cls}`}>
+            <dd className={`flex items-baseline gap-2 text-[clamp(2.25rem,4.2vw,3.75rem)] font-semibold leading-none tracking-[-0.045em] ${m.cls}`}>
               {m.raw ? <span className="tabular-nums">{m.raw}</span> : <CountUp value={m.value} decimals={1} />}
               <span className="text-lg font-medium tracking-normal text-steel">{m.unit}</span>
             </dd>
