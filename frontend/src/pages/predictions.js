@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { lineChart, SERIES, THRESHOLD } from "../charts.js";
+import { lineChart, destroyCharts, SERIES, THRESHOLD } from "../charts.js";
 import { esc, icon, num, temp, signed, fmtTs, fmtTime, pageHeader, riskChip, heroStat, statStrip } from "../ui.js";
 
 const RISK_ORDER = { high: 0, elevated: 1, watch: 2, low: 3 };
@@ -48,10 +48,16 @@ async function render(el, ctx) {
   const counts = Object.fromEntries(Object.keys(RISK_ORDER).map((k) => [k, racks.filter((r) => r.risk_level === k).length]));
   const m = p.anomaly_model;
 
+  const samplingKnown = p.sampling_interval_hours !== null && p.sampling_interval_hours !== undefined;
+  const horizonText = samplingKnown
+    ? `Horizons are +${p.horizons_intervals.map((h) => num(h * p.sampling_interval_hours, 0)).join(", +")} h (multiples of the ${num(p.sampling_interval_hours, 0)} h sampling interval).`
+    : "Horizons require at least two timestamps to infer a sampling interval.";
+
+  destroyCharts(el);
   el.innerHTML = `
     ${pageHeader("AI Predictions", `Short-horizon temperature forecasts and thermal anomaly detection, as of ${fmtTs(p.as_of)}.`)}
     <div class="card card-pad !border-electric/30 !bg-cobalt/10 text-body-md flex gap-3">${icon("info", "text-primary")}<div>
-      <b>Model: ${esc(p.model)}.</b> ${esc(p.note)} Horizons are +${p.horizons_intervals.map((h) => num(h * p.sampling_interval_hours, 0)).join(", +")} h (multiples of the ${num(p.sampling_interval_hours, 0)} h sampling interval). A rack needs at least ${p.min_points} readings.
+      <b>Model: ${esc(p.model)}.</b> ${esc(p.note)} ${horizonText} A rack needs at least ${p.min_points} readings.
     </div></div>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
       ${horizonPeaks(avail, warning, critical).map((h) => heroStat({
@@ -97,4 +103,4 @@ async function render(el, ctx) {
   });
 }
 
-export default { render, destroy() {} };
+export default { render, live: false, destroy() {} };

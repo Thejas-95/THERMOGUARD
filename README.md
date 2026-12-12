@@ -110,7 +110,7 @@ ingest increments `data_version` and sends one SSE event on `/api/v1/stream`.
 
 - `GET /api/v1/timeline` returns every distinct reading timestamp in the dataset (never filtered by replay).
 - Sending the request header `X-Replay-At: <ISO timestamp>` returns a read-only `ReplayView` containing only rows with `timestamp <= X-Replay-At` (snapping to the reading at or before that time). A timestamp before the first reading or an unparseable value returns **422**.
-- The dashboard steps through these real readings at `2s`, `5s`, or `10s` (default `2s`), configurable via `GET`/`POST /api/v1/settings` (persisted in SQLite `ui_settings` and Supabase `telemetry_settings` when configured).
+- The dashboard can step through these real readings at `2s`, `5s`, or `10s` (default `2s`, starting static on the latest reading with `live_enabled: false`), configurable via `GET`/`POST /api/v1/settings` (persisted in SQLite `ui_settings` and Supabase `telemetry_settings` when configured).
 
 ### Airflow Loop (`/api/v1/airflow-loop`)
 

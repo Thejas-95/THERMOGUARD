@@ -56,11 +56,11 @@ def test_forecast_is_null_with_reason_early_in_replay(client) -> None:
 
 def test_settings_default_and_validation(client) -> None:
     got = client.get("/api/v1/settings").json()
-    assert got["refresh_ms"] == 2000 and got["live_enabled"] is True and got["stored_in"] == "sqlite"
+    assert got["refresh_ms"] == 2000 and got["live_enabled"] is False and got["stored_in"] == "sqlite"
     assert client.post("/api/v1/settings", json={"refresh_ms": 5000}).json()["refresh_ms"] == 5000
     assert client.get("/api/v1/settings").json()["refresh_ms"] == 5000
     assert client.post("/api/v1/settings", json={"refresh_ms": 3000}).status_code == 422
-    assert client.post("/api/v1/settings", json={"live_enabled": False}).json()["live_enabled"] is False
+    assert client.post("/api/v1/settings", json={"live_enabled": True}).json()["live_enabled"] is True
 
 
 def _stages(body):

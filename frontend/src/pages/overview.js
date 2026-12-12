@@ -60,6 +60,7 @@ async function render(el, ctx) {
   const itDelta = prev && prev.it_power_kw ? ((ov.it_power_kw - prev.it_power_kw) / prev.it_power_kw) * 100 : null;
   const alertsN = ov.alert_counts.warning + ov.alert_counts.critical;
 
+  destroyCharts(el);
   el.innerHTML = `
   ${pageHeader("Data Centre Overview",
     `Thermal envelope and cooling telemetry from <span class="text-paper">${esc(ov.data_source)}</span>, as of the latest reading (${fmtTs(ov.as_of)}). Recommendations are advisory; nothing here controls hardware.`,
@@ -123,7 +124,7 @@ async function render(el, ctx) {
   lineChart(el.querySelector("#c-it"), { labels, yUnit: " kW", series: [{ label: "IT power", data: ts.map((p) => p.it_power_kw), color: SERIES.s1, fill: "origin" }] });
   lineChart(el.querySelector("#c-cool"), { labels, yUnit: " kW", series: [{ label: "Cooling power", data: ts.map((p) => p.cooling_power_kw), color: SERIES.s1, fill: "origin" }] });
 
-  const rerender = () => { destroyCharts(); render(el, ctx).catch((e) => toast(e.message, "error")); };
+  const rerender = () => { render(el, ctx).catch((e) => toast(e.message, "error")); };
   el.querySelectorAll("[data-range]").forEach((b) => b.addEventListener("click", () => { state.range = b.dataset.range; rerender(); }));
   el.querySelector("[data-action=refresh]").addEventListener("click", () => { ctx.refreshShell(); rerender(); });
   el.querySelectorAll("[data-rack]").forEach((b) => b.addEventListener("click", () => openRackDrawer(b.dataset.rack, { onChange: () => { ctx.refreshShell(); rerender(); } })));

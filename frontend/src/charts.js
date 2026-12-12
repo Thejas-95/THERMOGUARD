@@ -179,6 +179,8 @@ function baseOptions({ yTitle, yUnit = "", legend = true, suggestedMin, suggeste
 
 /** Lines over a category axis. series: [{label, data, color, dash?, points?}] ; labels starting with "_" are hidden helpers. */
 export function lineChart(canvas, { labels, series, yTitle, yUnit, suggestedMin, suggestedMax }) {
+  for (const c of [...live]) if (!c.canvas.isConnected) live.delete(c);
+  Chart.getChart(canvas)?.destroy();
   const chart = new Chart(canvas, {
     type: "line",
     data: {
@@ -212,6 +214,8 @@ export function lineChart(canvas, { labels, series, yTitle, yUnit, suggestedMin,
 
 /** Grouped bars (vertical) or ranked bars (horizontal). */
 export function barChart(canvas, { labels, series, yTitle, yUnit, horizontal = false, beginAtZero = true }) {
+  for (const c of [...live]) if (!c.canvas.isConnected) live.delete(c);
+  Chart.getChart(canvas)?.destroy();
   const opts = baseOptions({ yTitle, yUnit, legend: series.length >= 2, beginAtZero });
   opts.interaction = { mode: "nearest", intersect: true, axis: horizontal ? "y" : "x" };
   if (horizontal) {

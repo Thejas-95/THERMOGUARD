@@ -6,7 +6,7 @@ import { revealPage, countUp, routeProgress } from "./motion.js";
 import { playIntro, shouldShowIntro } from "./intro.js";
 import { closeRackDrawer } from "./rackpanel.js";
 import { getSession, showLogin, signOut } from "./login.js";
-import { initReplay, onReplayChange, reloadTimeline, replay, setLive } from "./replay.js";
+import { initReplay, isAtLatest, onReplayChange, reloadTimeline, replay, setLive } from "./replay.js";
 import overview from "./pages/overview.js";
 import racks from "./pages/racks.js";
 import heatmap from "./pages/heatmap.js";
@@ -98,9 +98,9 @@ function renderLiveButton() {
     const secs = `${replay.refreshMs / 1000}s`;
     live.innerHTML = replay.live
       ? `<span class="w-2 h-2 rounded-full bg-electric live-dot"></span>REPLAY ${secs} · ${pos}`
-      : `<span class="w-2 h-2 rounded-full bg-warn"></span>PAUSED · ${pos}`;
+      : `<span class="w-2 h-2 rounded-full bg-steel"></span>${isAtLatest() ? "STATIC" : "PAUSED"} · ${pos}`;
   }
-  live.title = "Steps through real readings from the CSV at the configured refresh rate (2s, 5s, or 10s). Click to pause or resume.";
+  live.title = "Shows real readings from the CSV (static at latest by default). Click to start or pause replay (2s, 5s, or 10s).";
   live.setAttribute("aria-pressed", String(replay.live));
 }
 
@@ -260,7 +260,6 @@ async function refreshPageInPlace() {
     if (typeof page.tick === "function") {
       await page.tick(el, pageCtx(token, false));
     } else {
-      destroyCharts(el);
       await page.render(el, pageCtx(token, false));
     }
   } catch (err) {

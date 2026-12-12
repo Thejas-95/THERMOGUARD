@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { lineChart, barChart, SERIES } from "../charts.js";
+import { lineChart, barChart, destroyCharts, SERIES } from "../charts.js";
 import { esc, icon, num, kw, fmtTs, fmtTime, fmtShort, kpiCard, pageHeader, rangeTabs } from "../ui.js";
 
 const state = { range: "24h" };
@@ -10,6 +10,7 @@ async function render(el, ctx) {
   const t = e.totals;
   const pts = e.per_timestamp;
   const best = e.efficiency_benchmark;
+  destroyCharts(el);
   el.innerHTML = `
     ${pageHeader("Energy Analytics", `Energy integrated from sampled power (${esc(e.integration_method)}), last ${esc(e.range)} before ${fmtTs(e.as_of)}.`, rangeTabs(state.range))}
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -59,4 +60,4 @@ async function render(el, ctx) {
   el.querySelectorAll("[data-range]").forEach((b) => b.addEventListener("click", () => { state.range = b.dataset.range; render(el, ctx); }));
 }
 
-export default { render, destroy() {} };
+export default { render, live: false, destroy() {} };

@@ -13,7 +13,7 @@ export const replay = {
   timestamps: [],
   index: -1,
   refreshMs: DEFAULT_REFRESH,
-  live: true,
+  live: false,
   storedIn: "browser",
   ready: false,
 };
