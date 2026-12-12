@@ -25,6 +25,7 @@ COLUMN_UNITS: dict[str, str] = {
     "airflow_m_s": "m/s (air velocity)",
     "server_utilization_pct": "%",
     "cooling_power_w": "W (cooling power attributed to the rack)",
+    "supply_air_temp_c": "°C (optional: cooled supply air leaving the cooling unit; blank = not measured)",
 }
 
 NUMERIC_COLUMNS: list[str] = [
@@ -35,6 +36,8 @@ NUMERIC_COLUMNS: list[str] = [
     "cooling_power_w",
 ]
 REQUIRED_COLUMNS: list[str] = ["timestamp", "rack_id", *NUMERIC_COLUMNS]
+# Optional measured columns: kept when present in the CSV, blank cells mean "not measured".
+OPTIONAL_NUMERIC_COLUMNS: list[str] = ["supply_air_temp_c"]
 
 
 def _read_text_any_encoding(path: Path) -> str:
@@ -101,6 +104,8 @@ class Settings:
     watch_dir: Path | None = None
     watch_interval_s: float = 10.0
     log_level: str = "INFO"
+    # Seconds between checks of DATA_FILE for edits (0 disables). New rows appear without a restart.
+    data_file_poll_s: float = 2.0
 
     @property
     def data_source(self) -> str:
@@ -120,6 +125,7 @@ class Settings:
             watch_dir=_resolve(os.environ.get("WATCH_DIR") or None),
             watch_interval_s=float(os.environ.get("WATCH_INTERVAL_S", "10")),
             log_level=os.environ.get("LOG_LEVEL", "INFO"),
+            data_file_poll_s=float(os.environ.get("DATA_FILE_POLL_S", "2")),
         )
 
 
@@ -162,6 +168,15 @@ class EnergyCfg:
 
 
 @dataclass
+class AirflowCfg:
+    """Physical constants and optional rack geometry for the airflow loop (not data)."""
+
+    rack_inlet_area_m2: float | None
+    air_density_kg_m3: float
+    air_specific_heat_j_kg_k: float
+
+
+@dataclass
 class AppConfig:
     """Analytics policy loaded from config.yaml."""
 
@@ -173,6 +188,7 @@ class AppConfig:
     energy: EnergyCfg
     alerts_recent_n: int
     stream_keepalive_s: float
+    airflow: AirflowCfg = field(default_factory=lambda: AirflowCfg(None, 1.2, 1006.0))
     topology: dict[str, dict[str, str | None]] = field(default_factory=dict)
 
     @classmethod
@@ -213,6 +229,15 @@ class AppConfig:
             ),
             alerts_recent_n=int(raw["alerts"]["recent_n_overview"]),
             stream_keepalive_s=float(raw["stream"]["keepalive_seconds"]),
+        )
+        af = raw.get("airflow") or {}
+        area = af.get("rack_inlet_area_m2")
+        if area is not None and float(area) <= 0:
+            raise ValueError("config: airflow.rack_inlet_area_m2 must be positive or null")
+        cfg.airflow = AirflowCfg(
+            rack_inlet_area_m2=None if area is None else float(area),
+            air_density_kg_m3=float(af.get("air_density_kg_m3", 1.2)),
+            air_specific_heat_j_kg_k=float(af.get("air_specific_heat_j_kg_k", 1006.0)),
         )
         if topology_path is not None and topology_path.exists():
             cfg.topology = load_topology(topology_path)

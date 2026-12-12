@@ -13,13 +13,40 @@ from fastapi import HTTPException, Request
 from . import analytics
 from .alerts import derive_alerts
 from .anomaly import fit_anomaly_model, public_model_info, scored_frame
-from .data_store import DataStore
+from .data_store import DataStore, ReplayView
 from .forecast import all_forecasts
 from .optimizer import build_recommendations, cooling_effect_model
 
 
+REPLAY_HEADER = "X-Replay-At"
+
+
 def get_store(request: Request) -> DataStore:
-    return request.app.state.store
+    """The data store, or a replay view when the request carries `X-Replay-At: <ISO timestamp>`.
+
+    The view shows the data as it stood at the latest reading at or before that time, so the
+    dashboard can step through the real readings. Without the header, "now" is the latest reading.
+    """
+    store: DataStore = request.app.state.store
+    raw = request.headers.get(REPLAY_HEADER)
+    if not raw:
+        return store
+    try:
+        at = pd.Timestamp(raw)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=422, detail=f"{REPLAY_HEADER} must be an ISO-8601 timestamp")
+    if at.tzinfo is not None:
+        at = at.tz_convert("UTC").tz_localize(None)
+    df = store.df
+    if df.empty:
+        return store
+    stamps = df["timestamp"]
+    if at >= stamps.max():
+        return store
+    earlier = stamps[stamps <= at]
+    if earlier.empty:
+        raise HTTPException(status_code=422, detail=f"{REPLAY_HEADER} is before the first reading ({stamps.min().isoformat()})")
+    return ReplayView(store, earlier.max())  # type: ignore[return-value]
 
 
 def envelope(store: DataStore) -> dict[str, Any]:

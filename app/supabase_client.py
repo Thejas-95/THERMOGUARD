@@ -156,30 +156,6 @@ class SupabaseStore:
             prefer="resolution=ignore-duplicates,return=minimal",
         )
 
-    # ------------------------------------------------------------------ snapshots
-    def insert_snapshots(self, date_key: str, racks: list[dict[str, Any]]) -> None:
-        if not self.configured or not racks:
-            return
-        payload = [
-            {
-                "date_key": date_key,
-                "rack_id": r["id"],
-                "row_code": r["row"],
-                "zone": r["zone"],
-                "temperature_c": float(r["temp"]),
-                "power_kw": float(r["power"]),
-                "airflow_m_s": float(r["airflow"]),
-                "status": r["status"],
-            }
-            for r in racks
-        ]
-        self._request(
-            "POST",
-            "/rest/v1/telemetry_snapshots",
-            json_body=payload,
-            prefer="return=minimal",
-        )
-
     # ------------------------------------------------------------------ auth
     def authenticate_operator(self, email: str, password: str) -> dict[str, Any] | None:
         """Authenticate via Supabase Auth or public.operators table.

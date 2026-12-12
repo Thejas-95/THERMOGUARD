@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from ..analytics import sampling_interval_hours
 from ..config import COLUMN_UNITS
 from ..data_store import DataStore
-from ..models import HealthResponse, MetaResponse
-from ..services import envelope, get_store
+from ..models import HealthResponse, MetaResponse, TimelineResponse
+from ..services import REPLAY_HEADER, envelope, get_store
 
 router = APIRouter(tags=["meta"])
 
@@ -46,3 +46,11 @@ def health(store: DataStore = Depends(get_store)) -> HealthResponse:
         row_count=len(store.df),
         data_version=store.version,
     )
+
+
+@router.get("/timeline", response_model=TimelineResponse, summary="Every reading time, for stepping through the data")
+def timeline(request: Request) -> TimelineResponse:
+    store: DataStore = request.app.state.store  # always the full data, never a replay view
+    df = store.df
+    stamps = [] if df.empty else [t.to_pydatetime() for t in sorted(df["timestamp"].unique())]
+    return TimelineResponse(**envelope(store), timestamps=stamps, replay_header=REPLAY_HEADER)

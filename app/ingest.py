@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from .config import NUMERIC_COLUMNS, REQUIRED_COLUMNS
+from .config import NUMERIC_COLUMNS, OPTIONAL_NUMERIC_COLUMNS, REQUIRED_COLUMNS
 
 if TYPE_CHECKING:
     from .data_store import DataStore
@@ -56,7 +56,8 @@ def validate_frame(
         errors.append(_issue(None, ",".join(missing), None, f"missing required column(s): {', '.join(missing)}"))
         return _empty_frame(), errors
 
-    df = raw[REQUIRED_COLUMNS].copy().reset_index(drop=True)
+    optional = [c for c in OPTIONAL_NUMERIC_COLUMNS if c in raw.columns]
+    df = raw[REQUIRED_COLUMNS + optional].copy().reset_index(drop=True)
     bad = pd.Series(False, index=df.index)
 
     rack = df["rack_id"].astype("string").str.strip()
@@ -85,6 +86,22 @@ def validate_frame(
             errors.append(_issue(int(i), col, original.iloc[i], f"value outside plausible range [{lo}, {hi}]"))
         bad |= not_num | out_of_range
         df[col] = num
+
+    # Optional measured columns: a blank cell means "not measured" and stays NaN (never filled).
+    for col in optional:
+        original = df[col]
+        blank = original.isna() | (original.astype("string").str.strip() == "")
+        num = pd.to_numeric(original, errors="coerce").astype("float64")
+        finite = num.map(lambda v: math.isfinite(v) if v == v else False)
+        invalid = ~blank & ~finite
+        for i in df.index[invalid]:
+            errors.append(_issue(int(i), col, original.iloc[i], "value is not a finite number (leave blank if not measured)"))
+        lo, hi = ranges.get(col, (-math.inf, math.inf))
+        out_of_range = ~blank & finite & ((num < lo) | (num > hi))
+        for i in df.index[out_of_range]:
+            errors.append(_issue(int(i), col, original.iloc[i], f"value outside plausible range [{lo}, {hi}]"))
+        bad |= invalid | out_of_range
+        df[col] = num.where(~blank)
 
     key_ok = ~(ts_bad | rack_missing)
     dup = key_ok & df.duplicated(subset=["timestamp", "rack_id"], keep=False)
@@ -167,3 +184,28 @@ class FolderWatcher:
             except Exception:  # noqa: BLE001
                 logger.exception("Folder watcher scan failed")
             self._stop.wait(self.interval_s)
+
+
+class DataFileWatcher:
+    """Re-reads DATA_FILE when its modification time or size changes, so rows added to the CSV
+    appear without a restart. The file is only read, never written."""
+
+    def __init__(self, store: "DataStore", interval_s: float) -> None:
+        self.store = store
+        self.interval_s = interval_s
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="data-file-watcher", daemon=True)
+
+    def start(self) -> None:
+        logger.info("Checking %s for changes every %.1fs", self.store.settings.data_file.name, self.interval_s)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.interval_s):
+            try:
+                self.store.reload_if_changed()
+            except Exception:  # noqa: BLE001 - a bad edit must not stop the watcher
+                logger.exception("Re-reading %s failed; keeping the previous data", self.store.settings.data_file)

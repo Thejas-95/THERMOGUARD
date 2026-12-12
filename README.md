@@ -46,9 +46,11 @@ so it keeps working if the hosted site or Render is down. Gemini keys live only 
 | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | `https://thermoguard.web.app,https://thermoguard.firebaseapp.com,http://localhost:5173` | Allowed dashboard origins |
 | `DB_PATH` | `thermoguard.db` | `/tmp/thermoguard.db` | SQLite file (ack/dismiss state, read alerts, ingested rows) |
 | `DATA_FILE` | `ecodc_sample_server_data.csv` | (default) | Source CSV |
-| `CONFIG_FILE` | `config.yaml` | (default) | Thresholds and model settings |
+| `DATA_FILE_POLL_S` | `2` | `2` | Seconds between checks for on-disk `DATA_FILE` changes (`DataFileWatcher`); reloads & emits `data_ingested` SSE |
+| `CONFIG_FILE` | `config.yaml` | (default) | Thresholds, airflow constants, and model settings |
 | `TOPOLOGY_FILE` | empty | (default) | Optional rack → row/zone map |
 | `WATCH_DIR`, `WATCH_INTERVAL_S` | empty, `10` | (unset) | Optional folder watcher for new CSVs |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | optional | optional (secret) | Optional Supabase Postgres & Auth persistence (`ui_settings` / `telemetry_settings`, operator auth) |
 | `LOG_LEVEL` | `INFO` | `INFO` | Logging |
 | `PYTHON_VERSION` | — | `3.12.7` (or rely on `.python-version`) | Render native-Python runtime version |
 
@@ -86,7 +88,7 @@ docker run -p 8000:8000 -e CORS_ORIGINS=http://localhost:5173 -v thermoguard-dat
 | File | Purpose |
 |---|---|
 | `.env` | Paths, `CORS_ORIGINS`, optional `WATCH_DIR`, `DB_PATH`, `LOG_LEVEL` |
-| `config.yaml` | All thresholds and model settings: temperature bands (20 / 27 / 32 °C), active-rack power (500 W), plausibility ranges, forecast horizons and min points, anomaly multiplier, guardrail headroom (3 °C), rebalance utilization limits, energy integration method |
+| `config.yaml` | All thresholds and model settings: temperature bands (20 / 27 / 32 °C), active-rack power (500 W), plausibility ranges (including optional `supply_air_temp_c`), forecast horizons and min points, anomaly multiplier, guardrail headroom (3 °C), rebalance utilization limits, energy integration method, and `airflow` (`rack_inlet_area_m2`, `air_density_kg_m3`, `air_specific_heat_j_kg_k`) |
 | `config/topology.json` | **Optional.** `{"RACK-01": {"row": "A", "zone": "Z1"}, ...}`. Without it the heatmap is a plain grid, `row`/`zone` are `null`, and rebalancing searches the whole fleet. Nothing about rows, aisles or CRAH zones is invented. |
 
 SQLite (`DB_PATH`) stores ingested readings (so they survive restarts), recommendation
@@ -97,9 +99,22 @@ acknowledge/dismiss status, alert read state, and the folder watcher's list of p
 All dashboard endpoints reflect ingested data immediately, without a restart. Each successful
 ingest increments `data_version` and sends one SSE event on `/api/v1/stream`.
 
-- **CSV upload:** `POST /api/v1/ingest/csv` (multipart, field `file`). It uses the same columns as the original file.
-- **JSON:** `POST /api/v1/ingest/readings` with an array of `{timestamp, rack_id, temperature_c, power_consumption_w, airflow_m_s, server_utilization_pct, cooling_power_w}`.
+- **CSV upload:** `POST /api/v1/ingest/csv` (multipart, field `file`). It uses the same columns as the original file (plus the optional `supply_air_temp_c` column; blank cells stay unmeasured `NaN`).
+- **JSON:** `POST /api/v1/ingest/readings` with an array of `{timestamp, rack_id, temperature_c, power_consumption_w, airflow_m_s, server_utilization_pct, cooling_power_w}` (optional `supply_air_temp_c`).
+- **CSV file watcher (`DataFileWatcher`):** polls `DATA_FILE` every `DATA_FILE_POLL_S` seconds (default `2`) and reloads automatically when the file changes on disk, emitting `data_ingested` over SSE.
 - **Folder watcher:** set `WATCH_DIR=incoming` in `.env`. Every new `*.csv` there is ingested once and recorded by (name, size, mtime). Files are never moved or modified.
+
+### Replay (`X-Replay-At` & `/api/v1/timeline`)
+
+- `GET /api/v1/timeline` returns every distinct reading timestamp in the dataset (never filtered by replay).
+- Sending the request header `X-Replay-At: <ISO timestamp>` returns a read-only `ReplayView` containing only rows with `timestamp <= X-Replay-At` (snapping to the reading at or before that time). A timestamp before the first reading or an unparseable value returns **422**.
+- The dashboard steps through these real readings at `2s`, `5s`, or `10s` (default `2s`), configurable via `GET`/`POST /api/v1/settings` (persisted in SQLite `ui_settings` and Supabase `telemetry_settings` when configured).
+
+### Airflow Loop (`/api/v1/airflow-loop`)
+
+- `GET /api/v1/airflow-loop?rack_id=` models the closed cooling loop per rack (`supply_air_c` → `inlet_air_c` → `heat_added_w` → `exhaust_air_c` → `cooling_power_w`) plus facility totals, labelling each stage as `measured`, `calculated`, or `not_available`:
+  - **Supply air:** uses the optional `supply_air_temp_c` CSV column when present and non-blank (`measured`); otherwise assumes steady-state `supply_air_c = inlet_air_c` (`calculated`).
+  - **Exhaust air:** `inlet_air_c + power_consumption_w / (air_density_kg_m3 × airflow_m_s × rack_inlet_area_m2 × air_specific_heat_j_kg_k)`. Remains `null` (`not_available`) with a reason until `airflow.rack_inlet_area_m2` is set in `config.yaml`.
 
 Rules:
 - **Validation:** required columns, ISO-8601 timestamps, finite numbers, plausible ranges (`config.yaml`), and no duplicate (timestamp, rack_id) pairs within one input. Nothing is clipped, filled or imputed.
@@ -178,11 +193,13 @@ Recommendation and alert ids are deterministic: `TYPE-RACK-YYYYMMDDTHHMM` (REBAL
 | Overview | `GET /overview?range=`, `GET /alerts/unread-count`, `GET /stream` |
 | Rack Intelligence | `GET /racks?search=&status=&sort=&order=`, `GET /racks/{rack_id}?range=` |
 | Thermal Heatmap | `GET /heatmap?timestamp=` (step through `available_timestamps`) |
+| Airflow Loop | `GET /airflow-loop?rack_id=` |
 | AI Predictions | `GET /predictions`, `GET /predictions/{rack_id}` |
 | Cooling Optimization | `GET /recommendations`, `POST /recommendations/{id}/acknowledge`, `POST /recommendations/{id}/dismiss`, `GET /optimization/summary` |
 | Energy Analytics | `GET /energy?range=` |
 | Ask THERMOGUARD | `POST /assistant/ask`, `GET /assistant/status` |
-| Header / notifications | `GET /alerts?limit=&since=`, `GET /alerts/unread-count`, `POST /alerts/read`, `GET /meta`, `GET /health` |
+| Settings | `GET /settings`, `POST /settings`, `GET /timeline`, `GET /meta` |
+| Header / notifications / replay | `GET /alerts?limit=&since=`, `GET /alerts/unread-count`, `POST /alerts/read`, `GET /meta`, `GET /health`, `GET /timeline`, `X-Replay-At` |
 
 ### Dashboard elements that must change
 
@@ -228,9 +245,11 @@ app/
   anomaly.py       pooled OLS expectation, residuals, flags
   optimizer.py     recommendations + guardrails + cooling-effect check
   energy.py        energy integration, ratios, rack efficiency
+  airflow.py       cooling-loop stage calculations and provenance
   alerts.py        threshold-crossing and anomaly alerts, de-duplicated
-  services.py      cached accessors combining the above
-  routers/         meta, overview, racks, heatmap, predictions, optimization, energy, alerts, ingest, stream
+  supabase_client.py optional Supabase PostgREST & Auth client
+  services.py      cached accessors + X-Replay-At ReplayView resolution
+  routers/         meta, overview, racks, heatmap, airflow, predictions, optimization, energy, alerts, ingest, stream, settings, auth, assistant
 tests/             pytest suite, run against the real CSV
 ```
 
@@ -238,7 +257,7 @@ tests/             pytest suite, run against the real CSV
 
 Vite + Tailwind (tokens from `DESIGN.md`) + Chart.js, no framework. It follows the design in
 `code.html` / `screen.png`, with every value read from the API. Pages: Overview, Rack Intelligence,
-Thermal Heatmap, AI Predictions, Cooling Optimization, Energy Analytics, Alerts & Events, Ask THERMOGUARD.
+Thermal Heatmap, Airflow Loop, AI Predictions, Cooling Optimization, Energy Analytics, Alerts & Events, Ask THERMOGUARD, Settings.
 
 ```powershell
 cd frontend
@@ -291,7 +310,7 @@ curl $B/assistant/status
 
 **Backend → Render** (`render.yaml` blueprint, Docker, free plan):
 1. Render dashboard → **New → Blueprint** → pick `sushanthns05/Thermoguard`. It creates `thermoguard-api`
-   (URL `https://thermoguard-api.onrender.com`).
+   (current live service URL `https://thermoguard-2jr6.onrender.com`).
 2. When prompted, set the secret `GEMINI_API_KEYS` (comma-separated).
 3. Pushes to `main` redeploy automatically. Health check: `/api/v1/health`.
 

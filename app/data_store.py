@@ -18,7 +18,7 @@ from typing import Any, Callable, TypeVar
 import numpy as np
 import pandas as pd
 
-from .config import NUMERIC_COLUMNS, REQUIRED_COLUMNS, AppConfig, Settings
+from .config import NUMERIC_COLUMNS, OPTIONAL_NUMERIC_COLUMNS, REQUIRED_COLUMNS, AppConfig, Settings
 from .ingest import read_csv_bytes, validate_frame
 
 logger = logging.getLogger(__name__)
@@ -50,6 +50,11 @@ CREATE TABLE IF NOT EXISTS ingested_files (
     key TEXT PRIMARY KEY,
     ingested_at_utc TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ui_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    changed_at_utc TEXT NOT NULL
+);
 """
 
 
@@ -71,6 +76,7 @@ class DataStore:
         self._subscribers: list[tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = []
         self.load_errors: list[dict[str, Any]] = []
         self.ingested_row_count = 0
+        self._file_signature: tuple[int, int] | None = None
         settings.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(str(settings.db_path), check_same_thread=False)
         self._db.executescript(_SCHEMA)
@@ -82,6 +88,8 @@ class DataStore:
         path: Path = self.settings.data_file
         if not path.exists():
             raise FileNotFoundError(f"data file not found: {path}")
+        stat = path.stat()
+        signature = (stat.st_mtime_ns, stat.st_size)
         raw = read_csv_bytes(path.read_bytes())
         valid, errors = validate_frame(raw, self.config.ranges)
         if errors:
@@ -102,17 +110,42 @@ class DataStore:
         with self._lock:
             self._df = self._sorted(pd.concat([valid, extra], ignore_index=True) if len(extra) else valid)
             self.ingested_row_count = len(extra)
+            self._file_signature = signature
             self._version += 1
         logger.info(
             "Loaded %d rows from %s and %d persisted ingested rows (%d racks)",
             len(valid), path.name, len(extra), self._df["rack_id"].nunique(),
         )
 
+    def reload_if_changed(self) -> bool:
+        """Re-read DATA_FILE if it changed on disk. Returns True when the data was reloaded."""
+        path: Path = self.settings.data_file
+        if not path.exists():
+            return False
+        stat = path.stat()
+        if (stat.st_mtime_ns, stat.st_size) == self._file_signature:
+            return False
+        before = len(self._df)
+        self.load()
+        after = len(self._df)
+        logger.info("%s changed on disk: %d -> %d rows", path.name, before, after)
+        self._notify(
+            {
+                "event": "data_ingested",
+                "data_version": self._version,
+                "as_of": None if self._df.empty else self.latest_timestamp().isoformat(),  # type: ignore[union-attr]
+                "accepted": max(after - before, 0),
+                "source": f"file:{path.name}",
+            }
+        )
+        return True
+
     @staticmethod
     def _sorted(df: pd.DataFrame) -> pd.DataFrame:
-        out = df[REQUIRED_COLUMNS].copy()
+        optional = [c for c in OPTIONAL_NUMERIC_COLUMNS if c in df.columns]
+        out = df[REQUIRED_COLUMNS + optional].copy()
         out["timestamp"] = pd.to_datetime(out["timestamp"])
-        for c in NUMERIC_COLUMNS:
+        for c in NUMERIC_COLUMNS + optional:
             out[c] = out[c].astype("float64")
         out["rack_id"] = out["rack_id"].astype(str)
         return out.sort_values(["timestamp", "rack_id"]).reset_index(drop=True)
@@ -272,6 +305,20 @@ class DataStore:
             self._db.commit()
             return cur.rowcount if cur.rowcount is not None else 0
 
+    def get_ui_setting(self, key: str) -> str | None:
+        with self._lock:
+            row = self._db.execute("SELECT value FROM ui_settings WHERE key=?", (key,)).fetchone()
+        return None if row is None else row[0]
+
+    def set_ui_setting(self, key: str, value: str) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO ui_settings VALUES (?,?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value, changed_at_utc=excluded.changed_at_utc",
+                (key, value, _utcnow()),
+            )
+            self._db.commit()
+
     def file_already_ingested(self, key: str) -> bool:
         with self._lock:
             return self._db.execute("SELECT 1 FROM ingested_files WHERE key=?", (key,)).fetchone() is not None
@@ -284,3 +331,32 @@ class DataStore:
     def close(self) -> None:
         with self._lock:
             self._db.close()
+
+
+class ReplayView:
+    """Read-only view of the store as it stood at an earlier reading.
+
+    Only readings with timestamp <= `at` are visible, so every analytic (forecasts, anomalies,
+    alerts, energy) is computed exactly as it would have been when that reading was the newest.
+    Nothing is interpolated or extrapolated. Writes (acknowledge, mark read, ingest) go to the
+    underlying store.
+    """
+
+    def __init__(self, store: DataStore, at: pd.Timestamp) -> None:
+        self._store = store
+        self.replay_at = at
+        full = store.df
+        self._df = full[full["timestamp"] <= at]
+
+    @property
+    def df(self) -> pd.DataFrame:
+        return self._df
+
+    def latest_timestamp(self) -> pd.Timestamp | None:
+        return None if self._df.empty else self._df["timestamp"].max()
+
+    def cached(self, key: str, fn: Callable[[], T]) -> T:
+        return self._store.cached(f"replay@{self.replay_at.isoformat()}|{key}", fn)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._store, name)

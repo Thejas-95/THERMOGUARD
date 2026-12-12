@@ -8,7 +8,6 @@ from typing import Any
 import httpx
 
 from app.supabase_client import SupabaseStore, hash_operator_credentials
-from app.telemetry_engine import TelemetryEngine
 
 
 def _mock_supabase() -> tuple[SupabaseStore, dict[str, Any]]:
@@ -86,31 +85,18 @@ def _mock_supabase() -> tuple[SupabaseStore, dict[str, Any]]:
     return store, state
 
 
-def test_supabase_telemetry_sync_and_snapshots(tmp_path) -> None:
+def test_settings_read_and_write_through_supabase(make_client) -> None:
     store, remote = _mock_supabase()
-    engine = TelemetryEngine(tmp_path / "test.db", supabase=store)
+    client = make_client(supabase=store)
 
-    # Pulls initial settings, decisions, and read alerts from Supabase
-    st = engine.get_state(date_key="2026-12-12", today_key="2026-12-12", hour=12)
-    assert st["supabaseConfigured"] is True
-    assert st["thresholds"] == {"warning": 26.5, "critical": 31.5}
-    assert st["refreshMs"] == 5000
-    assert st["recommendationStatus"] == {"fan-CRAH-N1": "acknowledged"}
-    assert st["readAlertIds"] == ["R-14-CRITICAL"]
+    got = client.get("/api/v1/settings").json()
+    assert got["refresh_ms"] == 5000 and got["stored_in"] == "supabase"
+    assert got["allowed_refresh_ms"] == [2000, 5000, 10000]
 
-    # Updates write through to Supabase
-    engine.update_settings(refresh_ms=2000)
+    client.post("/api/v1/settings", json={"refresh_ms": 2000})
     assert remote["settings"]["refresh_ms"] == 2000
-
-    engine.decide_recommendation("setpoint-North", "dismissed")
-    assert remote["decisions"]["setpoint-North"] == "dismissed"
-
-    engine.mark_alerts_read(alert_id="crah-s1-filter")
-    assert "crah-s1-filter" in remote["read_alerts"]
-
-    # First tick logs a 20-rack snapshot to Supabase
-    engine.tick(date_key="2026-12-12", today_key="2026-12-12", hour=12)
-    assert len(remote["snapshots"]) == 20
+    # Thresholds written alongside come from config.yaml, never invented.
+    assert remote["settings"]["warning_c"] == 27.0 and remote["settings"]["critical_c"] == 32.0
 
 
 def test_supabase_operator_auth(make_client) -> None:

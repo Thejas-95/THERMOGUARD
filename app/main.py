@@ -12,11 +12,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import DISCLAIMER, AppConfig, Settings
 from .data_store import DataStore
-from .ingest import FolderWatcher
+from .ingest import DataFileWatcher, FolderWatcher
 from .llm import GeminiKeyPool, RequestLimiter
-from .routers import alerts, assistant, auth, energy, heatmap, ingest, meta, optimization, overview, predictions, racks, stream, telemetry
+from .routers import airflow, alerts, assistant, auth, energy, heatmap, ingest, meta, optimization, overview, predictions, racks, settings as settings_router, stream
 from .supabase_client import SupabaseStore
-from .telemetry_engine import TelemetryEngine
 
 API_PREFIX = "/api/v1"
 
@@ -35,13 +34,16 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        watcher = None
+        watchers: list = []
         if settings.watch_dir is not None:
-            watcher = FolderWatcher(store, settings.watch_dir, settings.watch_interval_s)
-            watcher.start()
+            watchers.append(FolderWatcher(store, settings.watch_dir, settings.watch_interval_s))
+        if settings.data_file_poll_s > 0:
+            watchers.append(DataFileWatcher(store, settings.data_file_poll_s))
+        for w in watchers:
+            w.start()
         yield
-        if watcher:
-            watcher.stop()
+        for w in watchers:
+            w.stop()
 
     app = FastAPI(
         title="THERMOGUARD API",
@@ -53,21 +55,19 @@ def create_app(
     )
     app.state.store = store
     app.state.supabase = supabase if supabase is not None else SupabaseStore.from_env()
-    app.state.telemetry = TelemetryEngine(settings.db_path, supabase=app.state.supabase)
     app.state.gemini = gemini if gemini is not None else GeminiKeyPool.from_env()
     logging.getLogger("thermoguard").info(
         "Gemini assistant: %d API key(s) configured, model %s",
         len(app.state.gemini.keys), app.state.gemini.model,
     )
     app.state.assistant_limiter = RequestLimiter(int(os.environ.get("ASSISTANT_MAX_REQUESTS_PER_MIN", "20")))
-    logging.getLogger(__name__).info("Gemini assistant: %d key(s) configured", len(app.state.gemini.keys))
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
-    for module in (meta, overview, racks, heatmap, predictions, optimization, energy, alerts, ingest, stream, assistant, telemetry, auth):
+    for module in (meta, overview, racks, heatmap, predictions, optimization, energy, alerts, airflow, settings_router, ingest, stream, assistant, auth):
         app.include_router(module.router, prefix=API_PREFIX)
     return app
 

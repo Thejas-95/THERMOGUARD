@@ -22,6 +22,7 @@ validation:
     airflow_m_s: [0.0, 50.0]
     server_utilization_pct: [0.0, 100.0]
     cooling_power_w: [0.0, 100000.0]
+    supply_air_temp_c: [-10.0, 60.0]
 
 forecast:
   model: "ordinary least squares linear trend"
@@ -66,3 +67,14 @@ stream:
   # Seconds between SSE comment lines used only to keep proxies from closing the
   # connection. 0 disables them. They are SSE comments, not events, and carry no data.
   keepalive_seconds: 0
+
+airflow:
+  # Airflow loop (cooling unit -> server inlet -> fan exhaust -> cooling unit).
+  # airflow_m_s in the data is a velocity. Turning it into a volume flow needs the area the air
+  # passes through. Set the rack's inlet (front) open area in m² to get the exhaust temperature
+  #   exhaust_c = inlet_c + power_w / (density * airflow_m_s * area * specific_heat)
+  # Leave null and the exhaust temperature is reported as null with a reason, never guessed.
+  rack_inlet_area_m2: null
+  # Physical constants for air near 20 °C at sea level.
+  air_density_kg_m3: 1.2
+  air_specific_heat_j_kg_k: 1006.0

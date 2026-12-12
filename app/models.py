@@ -457,3 +457,63 @@ class EnergyResponse(Envelope):
     rack_efficiency: list[RackEfficiency]
     efficiency_benchmark: EfficiencyBenchmark
     notes: list[str]
+
+
+# ---------------------------------------------------------------- replay timeline and UI settings
+class TimelineResponse(Envelope):
+    timestamps: list[datetime] = Field(description="Every distinct reading time in the data, oldest first.")
+    replay_header: str = Field(description="Send this header with an ISO timestamp to view the data as of that reading.")
+
+
+class UiSettings(Schema):
+    refresh_ms: Literal[2000, 5000, 10000] = Field(2000, description="How often the dashboard advances to the next real reading.")
+    live_enabled: bool = Field(True, description="Whether the dashboard steps through the readings automatically.")
+
+
+class UiSettingsResponse(UiSettings):
+    allowed_refresh_ms: list[int]
+    stored_in: Literal["supabase", "sqlite"]
+
+
+class UiSettingsUpdate(Schema):
+    refresh_ms: Optional[Literal[2000, 5000, 10000]] = None
+    live_enabled: Optional[bool] = None
+
+
+# ---------------------------------------------------------------- airflow loop
+Provenance = Literal["measured", "calculated", "not_available"]
+
+
+class LoopStage(Schema):
+    key: str
+    label: str
+    value: Optional[float]
+    unit: str
+    provenance: Provenance
+    source_column: Optional[str] = Field(None, description="CSV column the value was read from, when measured.")
+    formula: Optional[str] = None
+    assumption: Optional[str] = None
+    reason: Optional[str] = Field(None, description="Why the value is null.")
+
+
+class RackLoop(Schema):
+    rack_id: str
+    timestamp: datetime
+    status: Status
+    reporting_at_latest: bool
+    stages: list[LoopStage]
+
+
+class AirflowConstants(Schema):
+    rack_inlet_area_m2: Optional[float]
+    air_density_kg_m3: float
+    air_specific_heat_j_kg_k: float
+
+
+class AirflowLoopResponse(Envelope):
+    rack_ids: list[str]
+    rack: RackLoop
+    facility: list[LoopStage]
+    constants: AirflowConstants
+    loop: list[str] = Field(description="Order of the stages around the loop.")
+    disclaimer: str
