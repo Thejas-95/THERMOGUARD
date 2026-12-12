@@ -54,9 +54,10 @@ class SupabaseStore:
     def _rest_headers(self, prefer: str | None = None) -> dict[str, str]:
         headers = {
             "apikey": self.service_role_key,
-            "Authorization": f"Bearer {self.service_role_key}",
             "Content-Type": "application/json",
         }
+        if not self.service_role_key.startswith("sb_secret_"):
+            headers["Authorization"] = f"Bearer {self.service_role_key}"
         if prefer:
             headers["Prefer"] = prefer
         return headers
