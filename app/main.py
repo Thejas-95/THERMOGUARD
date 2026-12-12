@@ -14,7 +14,8 @@ from .config import DISCLAIMER, AppConfig, Settings
 from .data_store import DataStore
 from .ingest import FolderWatcher
 from .llm import GeminiKeyPool, RequestLimiter
-from .routers import alerts, assistant, energy, heatmap, ingest, meta, optimization, overview, predictions, racks, stream
+from .routers import alerts, assistant, energy, heatmap, ingest, meta, optimization, overview, predictions, racks, stream, telemetry
+from .telemetry_engine import TelemetryEngine
 
 API_PREFIX = "/api/v1"
 
@@ -46,6 +47,7 @@ def create_app(settings: Settings | None = None, gemini: GeminiKeyPool | None = 
         lifespan=lifespan,
     )
     app.state.store = store
+    app.state.telemetry = TelemetryEngine(settings.db_path)
     app.state.gemini = gemini if gemini is not None else GeminiKeyPool.from_env()
     logging.getLogger("thermoguard").info(
         "Gemini assistant: %d API key(s) configured, model %s",
@@ -59,7 +61,7 @@ def create_app(settings: Settings | None = None, gemini: GeminiKeyPool | None = 
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
-    for module in (meta, overview, racks, heatmap, predictions, optimization, energy, alerts, ingest, stream, assistant):
+    for module in (meta, overview, racks, heatmap, predictions, optimization, energy, alerts, ingest, stream, assistant, telemetry):
         app.include_router(module.router, prefix=API_PREFIX)
     return app
 
