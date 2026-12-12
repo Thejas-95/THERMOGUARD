@@ -50,44 +50,77 @@ function recRow(r) {
   </div>`;
 }
 
-async function render(el, ctx) {
-  const [ov, heat] = await Promise.all([api.overview(state.range), api.heatmap()]);
-  if (!ctx.isCurrent()) return;
-  const cells = heat.cells;
-  const ts = ov.time_series;
+function heroMarkup(ov) {
   const t = ov.temperature;
+  return `
+    ${heroStat({ label: "Average rack temperature", value: num(t.average_c, 1), unit: "°C", valueCls: ov.system_status === "normal" ? "" : STATUS[ov.system_status].text,
+      sub: `Hottest ${esc(t.max_rack_id)} at ${temp(t.max_c)} · coolest ${esc(t.min_rack_id)} at ${temp(t.min_c)}` })}
+    ${heroStat({ label: "Partial PUE", value: num(ov.partial_pue.value, 3), title: `${ov.partial_pue.formula}. ${ov.partial_pue.note}`,
+      sub: `(IT + cooling) ÷ IT · cooling overhead only, not full PUE` })}
+    ${heroStat({ label: "Cooling share of IT power", value: num(ov.cooling_pct_of_it, 1), unit: "%",
+      sub: `${kw(ov.cooling_power_kw, 2)} cooling for ${kw(ov.it_power_kw, 2)} IT load` })}`;
+}
+
+function stripMarkup(ov) {
+  const ts = ov.time_series;
   const prev = ts.length >= 2 ? ts[ts.length - 2] : null;
   const itDelta = prev && prev.it_power_kw ? ((ov.it_power_kw - prev.it_power_kw) / prev.it_power_kw) * 100 : null;
   const alertsN = ov.alert_counts.warning + ov.alert_counts.critical;
+  return statStrip([
+    { label: "Monitored racks", value: ov.total_racks },
+    { label: "Active racks", value: ov.active_racks, title: `IT power above ${ov.active_power_threshold_w} W at the latest reading` },
+    { label: "IT power", value: num(ov.it_power_kw, 2), unit: `kW${isNum(itDelta) ? ` · ${signed(itDelta, 1, "%")}` : ""}` },
+    { label: "Cooling power", value: num(ov.cooling_power_kw, 2), unit: "kW" },
+    { label: "Thermal alerts", value: alertsN, cls: ov.alert_counts.critical ? "text-crit" : alertsN ? "text-warn" : "", unit: `${ov.alert_counts.critical} crit · ${ov.alert_counts.warning} warn` },
+  ]);
+}
+
+function paintValues(el, ctx, ov, cells) {
+  const asOf = el.querySelector("#ov-asof");
+  if (asOf) asOf.textContent = fmtTs(ov.as_of);
+  const hero = el.querySelector("#ov-hero");
+  if (hero) hero.innerHTML = heroMarkup(ov);
+  const strip = el.querySelector("#ov-strip");
+  if (strip) strip.innerHTML = stripMarkup(ov);
+  const health = el.querySelector("#ov-health");
+  if (health) {
+    health.innerHTML = rackHealth(cells);
+    health.querySelectorAll("[data-rack]").forEach((b) =>
+      b.addEventListener("click", () => openRackDrawer(b.dataset.rack, { onChange: () => { ctx.refreshShell(); tick(el, ctx).catch((e) => toast(e.message, "error")); } }))
+    );
+  }
+  const alertsCount = el.querySelector("#ov-alerts-count");
+  if (alertsCount) alertsCount.textContent = String(ov.recent_alerts.length);
+  const alertsList = el.querySelector("#ov-alerts");
+  if (alertsList) alertsList.innerHTML = ov.recent_alerts.map((a) => alertRow(a, ov.as_of)).join("") || `<li class="px-4 py-6 muted-note">No alerts.</li>`;
+  const recs = el.querySelector("#ov-recs");
+  if (recs) recs.innerHTML = ov.top_recommendations.map(recRow).join("") || `<p class="px-4 py-6 muted-note">No rule fires at the latest reading.</p>`;
+}
+
+async function render(el, ctx) {
+  const [ov, heat, fullOv] = await Promise.all([
+    api.overview(state.range),
+    api.heatmap(),
+    api.overview(state.range, false),
+  ]);
+  if (!ctx.isCurrent()) return;
+  const ts = fullOv.time_series;
 
   destroyCharts(el);
   el.innerHTML = `
   ${pageHeader("Data Centre Overview",
-    `Thermal envelope and cooling telemetry from <span class="text-paper">${esc(ov.data_source)}</span>, as of the latest reading (${fmtTs(ov.as_of)}). Recommendations are advisory; nothing here controls hardware.`,
+    `Thermal envelope and cooling telemetry from <span class="text-paper">${esc(ov.data_source)}</span>, as of <span id="ov-asof">${fmtTs(ov.as_of)}</span>. Recommendations are advisory; nothing here controls hardware.`,
     `<button class="btn-secondary" data-action="refresh">${icon("refresh", "icon-sm")}Refresh</button>`, "Latest reading")}
 
   <section class="space-y-6">
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
-      ${heroStat({ label: "Average rack temperature", value: num(t.average_c, 1), unit: "°C", valueCls: ov.system_status === "normal" ? "" : STATUS[ov.system_status].text,
-        sub: `Hottest ${esc(t.max_rack_id)} at ${temp(t.max_c)} · coolest ${esc(t.min_rack_id)} at ${temp(t.min_c)}` })}
-      ${heroStat({ label: "Partial PUE", value: num(ov.partial_pue.value, 3), title: `${ov.partial_pue.formula}. ${ov.partial_pue.note}`,
-        sub: `(IT + cooling) ÷ IT · cooling overhead only, not full PUE` })}
-      ${heroStat({ label: "Cooling share of IT power", value: num(ov.cooling_pct_of_it, 1), unit: "%",
-        sub: `${kw(ov.cooling_power_kw, 2)} cooling for ${kw(ov.it_power_kw, 2)} IT load` })}
-    </div>
-    ${statStrip([
-      { label: "Monitored racks", value: ov.total_racks },
-      { label: "Active racks", value: ov.active_racks, title: `IT power above ${ov.active_power_threshold_w} W at the latest reading` },
-      { label: "IT power", value: num(ov.it_power_kw, 2), unit: `kW${isNum(itDelta) ? ` · ${signed(itDelta, 1, "%")}` : ""}` },
-      { label: "Cooling power", value: num(ov.cooling_power_kw, 2), unit: "kW" },
-      { label: "Thermal alerts", value: alertsN, cls: ov.alert_counts.critical ? "text-crit" : alertsN ? "text-warn" : "", unit: `${ov.alert_counts.critical} crit · ${ov.alert_counts.warning} warn` },
-    ])}
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-8" id="ov-hero">${heroMarkup(ov)}</div>
+    <div id="ov-strip">${stripMarkup(ov)}</div>
   </section>
 
   <section class="card" data-reveal>
-    ${panelHead(`Facility temperature · ${esc(ov.range)}`, rangeTabs(state.range))}
+    ${panelHead(`Facility temperature · ${esc(fullOv.range)}`, rangeTabs(state.range))}
     <div class="p-4"><div class="chart-box h-72"><canvas id="c-temp" role="img" aria-label="Average and hottest rack temperature over time"></canvas></div>
-      <p class="muted-note mt-2">${ts.length} reading${ts.length === 1 ? "" : "s"} before ${fmtTs(ov.as_of)}. Only timestamps present in the data are plotted.</p>
+      <p class="muted-note mt-2">${ts.length} reading${ts.length === 1 ? "" : "s"} before ${fmtTs(fullOv.as_of)}. Only timestamps present in the data are plotted.</p>
       <details class="mt-2 text-body-sm"><summary class="cursor-pointer text-electric">Show as table</summary>
         <table class="tbl mt-2"><thead><tr><th>Time</th><th>Racks</th><th>Avg °C</th><th>Hottest</th><th>IT kW</th><th>Cooling kW</th></tr></thead>
         <tbody>${ts.map((p) => `<tr><td>${fmtShort(p.timestamp)}</td><td>${p.rack_count}</td><td>${num(p.avg_temperature_c, 2)}</td><td>${num(p.max_temperature_c, 1)} (${esc(p.hottest_rack_id)})</td><td>${num(p.it_power_kw, 3)}</td><td>${num(p.cooling_power_kw, 3)}</td></tr>`).join("")}</tbody></table>
@@ -101,14 +134,16 @@ async function render(el, ctx) {
   </section>
 
   <section class="grid grid-cols-1 lg:grid-cols-3 gap-6" data-reveal>
-    <div class="card">${panelHead("Rack health", `<a href="#/racks" class="text-electric text-[13px] font-semibold">All racks ↗</a>`)}${rackHealth(cells)}</div>
-    <div class="card">${panelHead("Recent alerts", `<span class="font-mono text-[11px] text-steel">${ov.recent_alerts.length}</span>`)}
-      <ul>${ov.recent_alerts.map((a) => alertRow(a, ov.as_of)).join("") || `<li class="px-4 py-6 muted-note">No alerts.</li>`}</ul>
+    <div class="card">${panelHead("Rack health", `<a href="#/racks" class="text-electric text-[13px] font-semibold">All racks ↗</a>`)}<div id="ov-health"></div></div>
+    <div class="card">${panelHead("Recent alerts", `<span class="font-mono text-[11px] text-steel" id="ov-alerts-count">${ov.recent_alerts.length}</span>`)}
+      <ul id="ov-alerts"></ul>
       <div class="px-4 py-3 border-t border-paper/10"><a href="#/alerts" class="text-electric text-[13px] font-semibold">Alert log ↗</a></div></div>
     <div class="card">${panelHead("Recommendations", `<a href="#/optimization" class="text-electric text-[13px] font-semibold">Review ↗</a>`)}
-      ${ov.top_recommendations.map(recRow).join("") || `<p class="px-4 py-6 muted-note">No rule fires at the latest reading.</p>`}
+      <div id="ov-recs"></div>
       <p class="px-4 py-3 border-t border-paper/10 text-[11px] text-steel">${esc(ov.disclaimer)}</p></div>
   </section>`;
+
+  paintValues(el, ctx, ov, heat.cells);
 
   const labels = ts.map((p) => fmtTime(p.timestamp));
   lineChart(el.querySelector("#c-temp"), {
@@ -126,8 +161,15 @@ async function render(el, ctx) {
 
   const rerender = () => { render(el, ctx).catch((e) => toast(e.message, "error")); };
   el.querySelectorAll("[data-range]").forEach((b) => b.addEventListener("click", () => { state.range = b.dataset.range; rerender(); }));
-  el.querySelector("[data-action=refresh]").addEventListener("click", () => { ctx.refreshShell(); rerender(); });
-  el.querySelectorAll("[data-rack]").forEach((b) => b.addEventListener("click", () => openRackDrawer(b.dataset.rack, { onChange: () => { ctx.refreshShell(); rerender(); } })));
+  el.querySelector("[data-action=refresh]").addEventListener("click", () => { ctx.refreshShell(); tick(el, ctx).catch((e) => toast(e.message, "error")); });
+}
+
+/** Replay step: update KPI figures, rack grid, alerts, and recommendations in place while keeping charts static. */
+async function tick(el, ctx) {
+  if (!el.querySelector("#ov-hero") || !el.querySelector("#c-temp")) return render(el, ctx);
+  const [ov, heat] = await Promise.all([api.overview(state.range), api.heatmap()]);
+  if (!ctx.isCurrent()) return;
+  paintValues(el, ctx, ov, heat.cells);
 }
 
 /** Kept for pages that import it. */
@@ -135,4 +177,4 @@ export function bindRecButtons(root, after) {
   bindRecActions(root, after);
 }
 
-export default { render, destroy() {} };
+export default { render, tick, destroy() {} };

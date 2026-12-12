@@ -74,7 +74,7 @@ async function request(method, path, { params, body, replay = true, auth = true,
 export const api = {
   health: () => request("GET", "/health"),
   meta: () => request("GET", "/meta"),
-  overview: (range) => request("GET", "/overview", { params: { range } }),
+  overview: (range, replay = true) => request("GET", "/overview", { params: { range }, replay }),
   racks: (params) => request("GET", "/racks", { params }),
   rack: (id, range) => request("GET", `/racks/${encodeURIComponent(id)}`, { params: { range } }),
   // A specific heatmap reading defines its own moment, so it is requested without the replay header.

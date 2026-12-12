@@ -15,7 +15,7 @@ from ..security import require_operator
 router = APIRouter(tags=["settings"])
 
 ALLOWED_REFRESH_MS = [2000, 5000, 10000]
-DEFAULTS = {"refresh_ms": 2000, "live_enabled": False}
+DEFAULTS = {"refresh_ms": 2000, "live_enabled": True}
 
 
 def _supabase(request: Request):
