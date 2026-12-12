@@ -53,6 +53,26 @@ function readStoredLiveEnabled() {
   return true
 }
 
+function readStoredReadAlertIds() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('tg-read-alert-ids') || '[]')
+    if (Array.isArray(raw)) return new Set(raw.filter((x) => typeof x === 'string'))
+  } catch {
+    /* ignore storage errors */
+  }
+  return new Set()
+}
+
+function readStoredRecStatus() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('tg-rec-status') || '{}')
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw
+  } catch {
+    /* ignore storage errors */
+  }
+  return {}
+}
+
 export function TelemetryProvider({ children }) {
   const [sessionStart] = useState(() => Date.now())
   const todayKey = useMemo(() => toDateKey(new Date(sessionStart)), [sessionStart])
@@ -64,8 +84,8 @@ export function TelemetryProvider({ children }) {
   const [refreshMs, setRefreshMsState] = useState(readStoredRefreshMs)
   const [rawRacks, setRawRacks] = useState(() => createInitialRacks(todayKey, sessionHour))
   const [lastUpdated, setLastUpdated] = useState(sessionStart)
-  const [recommendationStatus, setRecommendationStatus] = useState({})
-  const [readAlertIds, setReadAlertIds] = useState(() => new Set())
+  const [recommendationStatus, setRecommendationStatus] = useState(readStoredRecStatus)
+  const [readAlertIds, setReadAlertIds] = useState(readStoredReadAlertIds)
   const [backendConnected, setBackendConnected] = useState(false)
 
   const isToday = selectedDate === todayKey
@@ -87,8 +107,28 @@ export function TelemetryProvider({ children }) {
             setRawRacks(data.racks)
           }
           if (data.lastUpdated) setLastUpdated(data.lastUpdated)
-          if (data.recommendationStatus) setRecommendationStatus(data.recommendationStatus)
-          if (Array.isArray(data.readAlertIds)) setReadAlertIds(new Set(data.readAlertIds))
+          if (data.recommendationStatus && Object.keys(data.recommendationStatus).length) {
+            setRecommendationStatus((prev) => {
+              const merged = { ...data.recommendationStatus, ...prev }
+              try {
+                localStorage.setItem('tg-rec-status', JSON.stringify(merged))
+              } catch {
+                /* ignore */
+              }
+              return merged
+            })
+          }
+          if (Array.isArray(data.readAlertIds) && data.readAlertIds.length) {
+            setReadAlertIds((prev) => {
+              const merged = new Set([...prev, ...data.readAlertIds])
+              try {
+                localStorage.setItem('tg-read-alert-ids', JSON.stringify([...merged]))
+              } catch {
+                /* ignore */
+              }
+              return merged
+            })
+          }
           if (
             data.refreshMs !== refreshMs ||
             data.liveEnabled !== liveEnabled ||
@@ -280,6 +320,11 @@ export function TelemetryProvider({ children }) {
       const next = { ...prev }
       if (decision === 'pending') delete next[id]
       else next[id] = decision
+      try {
+        localStorage.setItem('tg-rec-status', JSON.stringify(next))
+      } catch {
+        /* ignore */
+      }
       return next
     })
     telemetryApi.decideRecommendation(id, decision).catch(() => {})
@@ -287,17 +332,38 @@ export function TelemetryProvider({ children }) {
 
   const resetRecommendations = useCallback(() => {
     setRecommendationStatus({})
+    try {
+      localStorage.setItem('tg-rec-status', '{}')
+    } catch {
+      /* ignore */
+    }
     telemetryApi.resetRecommendations().catch(() => {})
   }, [])
 
   const markAlertRead = useCallback((id) => {
-    setReadAlertIds((prev) => new Set(prev).add(id))
+    setReadAlertIds((prev) => {
+      const next = new Set(prev).add(id)
+      try {
+        localStorage.setItem('tg-read-alert-ids', JSON.stringify([...next]))
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
     telemetryApi.markAlertsRead({ id }).catch(() => {})
   }, [])
 
   const markAllAlertsRead = useCallback(() => {
     const ids = alerts.map((a) => a.id)
-    setReadAlertIds(new Set(ids))
+    setReadAlertIds((prev) => {
+      const next = new Set([...prev, ...ids])
+      try {
+        localStorage.setItem('tg-read-alert-ids', JSON.stringify([...next]))
+      } catch {
+        /* ignore */
+      }
+      return next
+    })
     telemetryApi.markAlertsRead({ ids, all: true }).catch(() => {})
   }, [alerts])
 
