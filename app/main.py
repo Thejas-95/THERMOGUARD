@@ -15,12 +15,17 @@ from .data_store import DataStore
 from .ingest import FolderWatcher
 from .llm import GeminiKeyPool, RequestLimiter
 from .routers import alerts, assistant, auth, energy, heatmap, ingest, meta, optimization, overview, predictions, racks, stream, telemetry
+from .supabase_client import SupabaseStore
 from .telemetry_engine import TelemetryEngine
 
 API_PREFIX = "/api/v1"
 
 
-def create_app(settings: Settings | None = None, gemini: GeminiKeyPool | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    gemini: GeminiKeyPool | None = None,
+    supabase: SupabaseStore | None = None,
+) -> FastAPI:
     """Build the FastAPI app. The store is loaded immediately so tests can use it without a server."""
     settings = settings or Settings.from_env()
     logging.basicConfig(level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -47,7 +52,8 @@ def create_app(settings: Settings | None = None, gemini: GeminiKeyPool | None = 
         lifespan=lifespan,
     )
     app.state.store = store
-    app.state.telemetry = TelemetryEngine(settings.db_path)
+    app.state.supabase = supabase if supabase is not None else SupabaseStore.from_env()
+    app.state.telemetry = TelemetryEngine(settings.db_path, supabase=app.state.supabase)
     app.state.gemini = gemini if gemini is not None else GeminiKeyPool.from_env()
     logging.getLogger("thermoguard").info(
         "Gemini assistant: %d API key(s) configured, model %s",

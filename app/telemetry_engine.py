@@ -15,6 +15,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
+from .supabase_client import SupabaseStore
+
 DEFAULT_THRESHOLDS: dict[str, float] = {"warning": 27.0, "critical": 32.0}
 DEFAULT_REFRESH_MS: int = 2000
 ALLOWED_REFRESH_MS: tuple[int, ...] = (2000, 5000, 10000)
@@ -546,10 +548,13 @@ def build_alerts(racks: list[dict[str, Any]], reference_ms: int) -> list[dict[st
 
 
 class TelemetryEngine:
-    """Stateful DC-01 telemetry service with SQLite persistence for settings & operator actions."""
+    """Stateful DC-01 telemetry service with Supabase + SQLite persistence."""
 
-    def __init__(self, db_path: Path) -> None:
+    SNAPSHOT_INTERVAL_TICKS = 15
+
+    def __init__(self, db_path: Path, supabase: SupabaseStore | None = None) -> None:
         self._lock = threading.RLock()
+        self._supabase = supabase or SupabaseStore()
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(str(db_path), check_same_thread=False)
         self._db.executescript(_TELEMETRY_SCHEMA)
@@ -560,6 +565,35 @@ class TelemetryEngine:
         self._db.commit()
         self._sessions: dict[str, dict[str, Any]] = {}
         self._tick_counter = 0
+        self._sync_from_supabase()
+
+    def _sync_from_supabase(self) -> None:
+        """Pull persisted settings, decisions, and read alerts from Supabase into local SQLite."""
+        if not self._supabase.configured:
+            return
+        remote_settings = self._supabase.get_settings()
+        if remote_settings:
+            th = sanitize_thresholds(remote_settings["thresholds"]["warning"], remote_settings["thresholds"]["critical"])
+            refresh = remote_settings["refreshMs"] if remote_settings["refreshMs"] in ALLOWED_REFRESH_MS else DEFAULT_REFRESH_MS
+            self._db.execute(
+                "UPDATE telemetry_settings SET warning_c = ?, critical_c = ?, live_enabled = ?, refresh_ms = ? WHERE id = 1",
+                (th["warning"], th["critical"], 1 if remote_settings["liveEnabled"] else 0, refresh),
+            )
+        remote_decisions = self._supabase.get_decisions()
+        if remote_decisions is not None:
+            self._db.execute("DELETE FROM telemetry_rec_decisions")
+            if remote_decisions:
+                self._db.executemany(
+                    "INSERT INTO telemetry_rec_decisions (id, decision) VALUES (?, ?)",
+                    list(remote_decisions.items()),
+                )
+        remote_reads = self._supabase.get_read_alerts()
+        if remote_reads is not None:
+            self._db.executemany(
+                "INSERT OR IGNORE INTO telemetry_read_alerts (id) VALUES (?)",
+                [(aid,) for aid in remote_reads],
+            )
+        self._db.commit()
 
     def _today_key(self) -> str:
         return datetime.now().strftime("%Y-%m-%d")
@@ -648,10 +682,12 @@ class TelemetryEngine:
             "recommendations": recommendations,
             "readAlertIds": self._get_read_alerts(),
             "recommendationStatus": decisions,
+            "supabaseConfigured": self._supabase.configured,
         }
 
     def get_state(self, date_key: str | None = None, hour: int | None = None, today_key: str | None = None) -> dict[str, Any]:
         with self._lock:
+            self._sync_from_supabase()
             resolved_today = today_key or self._today_key()
             resolved_date = date_key or resolved_today
             if resolved_date > resolved_today:
@@ -674,7 +710,15 @@ class TelemetryEngine:
                 seed = (now_ms ^ (self._tick_counter * 2654435761)) & 0xFFFFFFFF
                 session["rawRacks"] = tick_racks(session["rawRacks"], mulberry32(seed))
                 session["lastUpdatedMs"] = now_ms
-            return self._build_payload(resolved_date, resolved_hour, resolved_today)
+            payload = self._build_payload(resolved_date, resolved_hour, resolved_today)
+            if (
+                self._supabase.configured
+                and settings["liveEnabled"]
+                and resolved_date == resolved_today
+                and self._tick_counter % self.SNAPSHOT_INTERVAL_TICKS == 1
+            ):
+                self._supabase.insert_snapshots(resolved_date, payload["racks"])
+            return payload
 
     def update_settings(
         self,
@@ -705,6 +749,7 @@ class TelemetryEngine:
                 (next_th["warning"], next_th["critical"], 1 if next_live else 0, next_refresh),
             )
             self._db.commit()
+            self._supabase.upsert_settings(next_th["warning"], next_th["critical"], next_live, next_refresh)
             return self.get_state(date_key=date_key, hour=hour, today_key=today_key)
 
     def decide_recommendation(self, rec_id: str, decision: str) -> dict[str, str]:
@@ -720,12 +765,14 @@ class TelemetryEngine:
                     (rec_id, decision),
                 )
             self._db.commit()
+            self._supabase.set_decision(rec_id, decision)
             return self._get_decisions()
 
     def reset_recommendations(self) -> dict[str, str]:
         with self._lock:
             self._db.execute("DELETE FROM telemetry_rec_decisions")
             self._db.commit()
+            self._supabase.clear_decisions()
             return {}
 
     def mark_alerts_read(self, alert_id: str | None = None, mark_all: bool = False, alert_ids: list[str] | None = None) -> list[str]:
@@ -744,6 +791,7 @@ class TelemetryEngine:
                     [(aid,) for aid in ids_to_mark],
                 )
                 self._db.commit()
+                self._supabase.mark_alerts_read(ids_to_mark)
             return self._get_read_alerts()
 
     def close(self) -> None:

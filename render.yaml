@@ -21,3 +21,9 @@ services:
       # Secret: set in the Render dashboard (comma-separated, e.g. 5 keys). Never commit keys.
       - key: GEMINI_API_KEYS
         sync: false
+      - key: SUPABASE_URL
+        value: https://kvzxjtjxicxpggemdfdf.supabase.co
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
