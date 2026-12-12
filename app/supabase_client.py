@@ -214,7 +214,7 @@ class SupabaseStore:
                             "facility": op.get("facility", "DC-01"),
                         },
                     }
-                return {"status": "invalid"}
+                return {"status": "invalid", "source": "operators_table"}
 
         # 2. Try Supabase Auth password grant (/auth/v1/token?grant_type=password)
         api_key = self.anon_key or self.service_role_key
@@ -244,7 +244,7 @@ class SupabaseStore:
                     "token": data.get("access_token"),
                 }
             if res.status_code in (400, 401):
-                return {"status": "invalid"}
+                return {"status": "invalid", "source": "auth"}
         except Exception as exc:  # noqa: BLE001
             logger.warning("Supabase Auth request failed: %s", exc)
         return None

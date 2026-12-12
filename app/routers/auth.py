@@ -54,7 +54,8 @@ def login(body: LoginRequest, request: Request):
                     "user": sb_result["user"],
                     "provider": "supabase",
                 }
-            raise HTTPException(status_code=401, detail="Invalid operator credentials")
+            if sb_result.get("source") == "operators_table":
+                raise HTTPException(status_code=401, detail="Invalid operator credentials")
 
     record = OPERATORS.get(key)
     if not record or (record["password"] != body.password and record["password"] != pw):

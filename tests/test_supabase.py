@@ -125,3 +125,23 @@ def test_supabase_operator_auth(make_client) -> None:
     bad = client.post("/api/v1/auth/login", json={"email": "maya.okafor@thermoguard.io", "password": "wrong"})
     assert bad.status_code == 401
 
+
+def test_supabase_auth_fallback_when_tables_absent(make_client) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/v1/operators":
+            return httpx.Response(404, json={"message": "relation does not exist"})
+        if request.url.path == "/auth/v1/token":
+            return httpx.Response(400, json={"error": "invalid_grant"})
+        return httpx.Response(404)
+
+    store = SupabaseStore(
+        url="https://kvzxjtjxicxpggemdfdf.supabase.co",
+        service_role_key="test-service-key",
+        anon_key="test-anon-key",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    client = make_client(supabase=store)
+    ok = client.post("/api/v1/auth/login", json={"email": "maya.okafor@thermoguard.io", "password": "Thermo@2026"})
+    assert ok.status_code == 200
+    assert ok.json()["authenticated"] is True
+
