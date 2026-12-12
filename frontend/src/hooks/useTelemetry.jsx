@@ -72,53 +72,64 @@ export function TelemetryProvider({ children }) {
   const isLive = liveEnabled && isToday
   const endHour = isToday ? sessionHour : 23
   const inFlightTick = useRef(false)
+  const backendConnectedRef = useRef(false)
   const fallbackRandRef = useRef(mulberry32(Date.now() >>> 0))
 
-  // Initial sync with backend telemetry engine
+  const syncStateFromBackend = useCallback(
+    (signal) =>
+      telemetryApi
+        .getState({ date: selectedDate, today: todayKey, hour: sessionHour }, signal, 10000)
+        .then((data) => {
+          if (!data) return
+          backendConnectedRef.current = true
+          setBackendConnected(true)
+          if (Array.isArray(data.racks) && data.racks.length) {
+            setRawRacks(data.racks)
+          }
+          if (data.lastUpdated) setLastUpdated(data.lastUpdated)
+          if (data.recommendationStatus) setRecommendationStatus(data.recommendationStatus)
+          if (Array.isArray(data.readAlertIds)) setReadAlertIds(new Set(data.readAlertIds))
+          if (
+            data.refreshMs !== refreshMs ||
+            data.liveEnabled !== liveEnabled ||
+            data.thresholds?.warning !== thresholds.warning ||
+            data.thresholds?.critical !== thresholds.critical
+          ) {
+            telemetryApi
+              .updateSettings({
+                warning: thresholds.warning,
+                critical: thresholds.critical,
+                liveEnabled,
+                refreshMs,
+                date: selectedDate,
+                today: todayKey,
+                hour: sessionHour,
+              })
+              .catch(() => {})
+          }
+        })
+        .catch(() => {
+          backendConnectedRef.current = false
+          setBackendConnected(false)
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selectedDate, todayKey, sessionHour],
+  )
+
+  // Initial sync with backend telemetry engine, plus periodic wake-up probe if disconnected
   useEffect(() => {
     const controller = new AbortController()
-    let active = true
-    telemetryApi
-      .getState({ date: selectedDate, today: todayKey, hour: sessionHour }, controller.signal)
-      .then((data) => {
-        if (!active || !data) return
-        setBackendConnected(true)
-        if (Array.isArray(data.racks) && data.racks.length) {
-          setRawRacks(data.racks)
-        }
-        if (data.lastUpdated) setLastUpdated(data.lastUpdated)
-        if (data.recommendationStatus) setRecommendationStatus(data.recommendationStatus)
-        if (Array.isArray(data.readAlertIds)) setReadAlertIds(new Set(data.readAlertIds))
-        // Keep client settings (default 2s) synced to backend if they differ
-        if (
-          data.refreshMs !== refreshMs ||
-          data.liveEnabled !== liveEnabled ||
-          data.thresholds?.warning !== thresholds.warning ||
-          data.thresholds?.critical !== thresholds.critical
-        ) {
-          telemetryApi
-            .updateSettings({
-              warning: thresholds.warning,
-              critical: thresholds.critical,
-              liveEnabled,
-              refreshMs,
-              date: selectedDate,
-              today: todayKey,
-              hour: sessionHour,
-            })
-            .catch(() => {})
-        }
-      })
-      .catch(() => {
-        if (active) setBackendConnected(false)
-      })
+    syncStateFromBackend(controller.signal)
+    const probeId = window.setInterval(() => {
+      if (!backendConnectedRef.current) {
+        syncStateFromBackend(controller.signal)
+      }
+    }, 15000)
     return () => {
-      active = false
       controller.abort()
+      window.clearInterval(probeId)
     }
-    // Sync when selected date changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDate, todayKey, sessionHour])
+  }, [syncStateFromBackend])
 
   const changeDate = useCallback(
     (dateKey) => {
@@ -147,7 +158,10 @@ export function TelemetryProvider({ children }) {
             today: todayKey,
             hour: sessionHour,
           })
-          .then(() => setBackendConnected(true))
+          .then(() => {
+            backendConnectedRef.current = true
+            setBackendConnected(true)
+          })
           .catch(() => {})
         return sanitized
       })
@@ -171,7 +185,10 @@ export function TelemetryProvider({ children }) {
           today: todayKey,
           hour: sessionHour,
         })
-        .then(() => setBackendConnected(true))
+        .then(() => {
+          backendConnectedRef.current = true
+          setBackendConnected(true)
+        })
         .catch(() => {})
     },
     [selectedDate, todayKey, sessionHour],
@@ -193,7 +210,10 @@ export function TelemetryProvider({ children }) {
           today: todayKey,
           hour: sessionHour,
         })
-        .then(() => setBackendConnected(true))
+        .then(() => {
+          backendConnectedRef.current = true
+          setBackendConnected(true)
+        })
         .catch(() => {})
     },
     [selectedDate, todayKey, sessionHour],
@@ -201,12 +221,25 @@ export function TelemetryProvider({ children }) {
 
   useEffect(() => {
     if (!isLive) return undefined
+    const tickTimeout = Math.min(1400, Math.max(800, refreshMs - 250))
+    const runLocalTick = () => {
+      setRawRacks((prev) => tickRacks(prev, fallbackRandRef.current))
+      setLastUpdated(Date.now())
+    }
     const id = window.setInterval(() => {
-      if (inFlightTick.current) return
+      if (!backendConnectedRef.current) {
+        runLocalTick()
+        return
+      }
+      if (inFlightTick.current) {
+        runLocalTick()
+        return
+      }
       inFlightTick.current = true
       telemetryApi
-        .tick({ date: selectedDate, today: todayKey, hour: sessionHour })
+        .tick({ date: selectedDate, today: todayKey, hour: sessionHour }, tickTimeout)
         .then((data) => {
+          backendConnectedRef.current = true
           setBackendConnected(true)
           if (Array.isArray(data?.racks) && data.racks.length) {
             setRawRacks(data.racks)
@@ -214,10 +247,9 @@ export function TelemetryProvider({ children }) {
           setLastUpdated(data?.lastUpdated ?? Date.now())
         })
         .catch(() => {
-          // Keep temperature ticking smoothly even while backend wakes from cold start
+          backendConnectedRef.current = false
           setBackendConnected(false)
-          setRawRacks((prev) => tickRacks(prev, fallbackRandRef.current))
-          setLastUpdated(Date.now())
+          runLocalTick()
         })
         .finally(() => {
           inFlightTick.current = false
