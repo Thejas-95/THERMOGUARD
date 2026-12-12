@@ -51,8 +51,8 @@ function layout() {
   <div class="tg-main md:ml-60 flex flex-col min-h-screen">
     <header class="sticky top-0 z-30 h-14 bg-carbon/85 backdrop-blur border-b border-paper/10 flex gap-3 justify-between items-center px-6">
       <div class="flex items-center gap-3 min-w-0">
-        <span class="font-mono text-[10px] tracking-[0.28em] text-steel">DATASET</span>
-        <span class="font-bold text-[15px] truncate" id="crumb-src">—</span>
+        <span class="font-mono text-[10px] tracking-[0.28em] text-steel">FACILITY</span>
+        <span class="font-bold text-[15px] truncate" id="crumb-src">DC-01</span>
         <span id="sys-status"></span>
       </div>
       <div class="flex items-center gap-2.5">
@@ -106,7 +106,9 @@ function renderLiveButton() {
 
 function renderShell() {
   const m = shell.meta;
-  document.getElementById("crumb-src").textContent = m ? m.data_source : "—";
+  const session = getSession();
+  const facility = session?.user?.facility || "DC-01";
+  document.getElementById("crumb-src").textContent = facility;
   const st = shell.status;
   const stCls = st === "critical" ? "text-crit border-crit/40 bg-crit/10" : st === "warning" ? "text-warn border-warn/40 bg-warn/10" : "text-electric border-electric/40 bg-electric/10";
   document.getElementById("sys-status").innerHTML = st
@@ -121,7 +123,6 @@ function renderShell() {
   });
   renderLiveButton();
 
-  const session = getSession();
   const chip = document.getElementById("user-chip");
   const signoutBtn = document.getElementById("signout-btn");
   if (chip) {
@@ -143,7 +144,7 @@ function renderShell() {
        <div class="text-[11px] text-steel">(IT + cooling) ÷ IT · ${m ? fmtShort(m.as_of) : "latest"}</div>`
     : "";
   document.getElementById("footer").innerHTML = `<span>THERMOGUARD · Decision support only · no hardware control</span>
-    <span>Data: ${esc(m?.data_source ?? "—")}${m ? ` · ${m.row_count} readings · ${m.rack_count} racks` : ""}</span>`;
+    <span>Facility ${esc(facility)}${m ? ` · ${m.row_count} readings · ${m.rack_count} racks` : ""}</span>`;
 }
 
 async function refreshShell() {

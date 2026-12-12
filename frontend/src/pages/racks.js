@@ -132,7 +132,7 @@ async function render(el, ctx) {
   all.racks.forEach((r) => counts[r.status]++);
   const tabs = [["", "All"], ["normal", "Normal"], ["warning", "Warning"], ["critical", "Critical"]];
   el.innerHTML = `
-    ${pageHeader("Rack Intelligence", `Every rack, every reading from ${esc(list.data_source)}. Open a rack for its thermal condition, trend and recommendations.`)}
+    ${pageHeader("Rack Intelligence", `Every rack, every reading across DC-01 telemetry. Open a rack for its thermal condition, trend and recommendations.`)}
     <div class="flex flex-wrap gap-3 items-center justify-between">
       <div class="inline-flex gap-1 p-1 border border-paper/15 rounded bg-ink" role="tablist">
         ${tabs.map(([v, l]) => `<button class="tab ${state.status === v ? "tab-active" : ""} font-mono-tg !text-[11px] tracking-[0.15em] uppercase" data-status="${v}" role="tab" aria-selected="${state.status === v}">${l} <b>${counts[v]}</b></button>`).join("")}

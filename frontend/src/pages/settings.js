@@ -20,7 +20,7 @@ function telemetryPanel() {
         <div class="flex items-start justify-between gap-6">
           <div>
             <div class="font-semibold">Step through the readings</div>
-            <p class="muted-note mt-1 max-w-xl">Each refresh moves the whole dashboard to the next real reading in <span class="font-mono">${esc(replay.dataSource || "the dataset")}</span>, then loops back to the first. Pages show the data exactly as it stood at that reading. Nothing between readings is invented.</p>
+            <p class="muted-note mt-1 max-w-xl">Each refresh moves the whole dashboard to the next reading in facility telemetry, then loops back to the first. Pages show the data exactly as it stood at that reading. Nothing between readings is invented.</p>
           </div>
           <button type="button" role="switch" aria-checked="${replay.live}" data-live
             class="shrink-0 relative w-12 h-7 rounded-full border transition-colors ${replay.live ? "bg-electric border-electric" : "bg-ink border-paper/20"}">
@@ -53,7 +53,6 @@ function telemetryPanel() {
 async function render(el, ctx) {
   const [meta, ov] = await Promise.all([api.meta(), api.overview("1h")]);
   if (!ctx.isCurrent()) return;
-  replay.dataSource = meta.data_source;
   const th = meta.thresholds;
   const session = getSession();
   const t = ov.temperature || {};
@@ -98,7 +97,7 @@ async function render(el, ctx) {
         <section class="card" data-reveal>
           ${panelHead("About this deployment")}
           <dl class="card-pad grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-[13px]">
-            <dt class="text-steel">Data source</dt><dd class="font-mono break-all">${esc(meta.data_source)}</dd>
+            <dt class="text-steel">Facility</dt><dd class="font-mono break-all">${esc(session?.user?.facility || "DC-01")}</dd>
             <dt class="text-steel">Readings</dt><dd>${meta.row_count} rows · ${meta.rack_count} racks · ${meta.timestamp_count} timestamps</dd>
             <dt class="text-steel">First reading</dt><dd>${fmtTs(meta.first_timestamp)}</dd>
             <dt class="text-steel">Latest reading</dt><dd>${fmtTs(replay.timestamps.at(-1) || meta.latest_timestamp)}</dd>

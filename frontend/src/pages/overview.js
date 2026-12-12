@@ -110,7 +110,7 @@ async function render(el, ctx, force = false) {
   destroyCharts(el);
   el.innerHTML = `
   ${pageHeader("Data Centre Overview",
-    `Thermal envelope and cooling telemetry from <span class="text-paper">${esc(ov.data_source)}</span>, as of <span id="ov-asof">${fmtTs(ov.as_of)}</span>. Recommendations are advisory; nothing here controls hardware.`,
+    `Thermal envelope and cooling telemetry for <span class="text-paper">DC-01</span>, as of <span id="ov-asof">${fmtTs(ov.as_of)}</span>. Recommendations are advisory; nothing here controls hardware.`,
     `<button class="btn-secondary" data-action="refresh">${icon("refresh", "icon-sm")}Refresh</button>`, "Latest reading")}
 
   <section class="space-y-6">
